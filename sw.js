@@ -1,7 +1,7 @@
 // uWrite – Service Worker
 // Offline-PWA + Firebase
 
-const CACHE_VERSION = 'uwrite-v1.5.1';
+const CACHE_VERSION = 'uwrite-v1.5.2';
 const IS_DEVELOPMENT = /-beta\.[a-f0-9]{64}$/.test(CACHE_VERSION) ||
   ['localhost', '127.0.0.1', '[::1]'].includes(self.location.hostname);
 const CONTROL_CACHE = 'uwrite-control';
@@ -53,15 +53,16 @@ const APP_SHELL = [
   './index.html',
   './app/',
   './app/index.html',
-  './CHANGELOG.md',
   './manifest.json',
   './icons/site.webmanifest',
   './css/style.css',
+  './css/landing.css',
   './css/ux-restoration.css',
   './css/umate.css',
   './css/app-updates.css',
   './js/i18n.js',
   './js/tab-transitions.js',
+  './js/landing.js',
   './js/main.js',
   './js/app-updates.js',
   './js/update-release-notes.mjs',
