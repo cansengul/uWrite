@@ -27,7 +27,7 @@ let adminSelectListenersInitialized = false;
 const adminSelectStates = new WeakMap();
 const VERSIONED_ADMIN_WRITES = new Set([
   '/admin/mail-test', '/admin/email-test', '/admin/sales-campaign', '/admin/sales-test', '/admin/manual-mail',
-  '/admin/sales-automation',
+  '/admin/sales-automation', '/admin/users/delete',
   '/admin/gift-codes/revoke', '/admin/revoke-tier'
 ]);
 
@@ -85,6 +85,7 @@ async function accountApi(path, { method = 'GET', body } = {}) {
     if (path === '/admin/sales-test' && capabilities?.adminSalesTests !== true) throw outdatedAdminWorkerError();
     if (path === '/admin/email-test' && capabilities?.adminEmailTests !== true) throw outdatedAdminWorkerError();
     if (path === '/admin/sales-automation' && capabilities?.adminSalesAutomation !== true) throw outdatedAdminWorkerError();
+    if (path === '/admin/users/delete' && capabilities?.adminAccountDeletion !== true) throw outdatedAdminWorkerError();
   }
   if (method === 'POST' && ['/admin/tier', '/admin/codes', '/admin/bonus'].includes(path)) {
     const capabilities = await accountApi('/admin/capabilities');
@@ -1625,6 +1626,50 @@ function buildAdminUserRow(user) {
   enhanceAdminNumberInput(bonusAmount);
   bonusCell.append(bonusLabel, bonusControls);
   row.appendChild(bonusCell);
+
+  const actionsCell = document.createElement('td');
+  if (user.isAdmin) {
+    const protectedLabel = document.createElement('span');
+    protectedLabel.className = 'account-admin-protected';
+    protectedLabel.textContent = 'Admin geschützt';
+    actionsCell.appendChild(protectedLabel);
+  } else {
+    const deleteAccount = document.createElement('button');
+    deleteAccount.type = 'button';
+    deleteAccount.className = 'smodal-btn danger';
+    deleteAccount.textContent = 'Konto löschen';
+    deleteAccount.addEventListener('click', async () => {
+      const label = user.email || user.uid;
+      const confirmed = await window.showConfirmationDialog({
+        title: 'Konto löschen?',
+        description: `Das Konto ${label} und alle zugehörigen uWrite-Daten werden dauerhaft gelöscht. Diese Aktion kann nicht rückgängig gemacht werden.`,
+        confirmLabel: 'Konto löschen'
+      });
+      if (!confirmed) return;
+      let deletionState = '';
+      let deletionMessage = '';
+      setBusy(deleteAccount, true, '…');
+      try {
+        const result = await accountApi('/admin/users/delete', { method: 'POST', body: { uid: user.uid } });
+        deletionState = result.deleted === true ? 'complete' : 'processing';
+        deletionMessage = deletionState === 'complete'
+          ? `Das Konto ${label} wurde gelöscht.`
+          : `Das Konto ${label} wurde gesperrt. Die Bereinigung läuft noch.`;
+      } catch (error) {
+        showPlanMessage(error.message, true, 'acct-admin-message');
+      } finally {
+        setBusy(deleteAccount, false);
+        if (deletionState) {
+          deleteAccount.textContent = deletionState === 'complete' ? 'Konto gelöscht' : 'Löschung läuft';
+          deleteAccount.disabled = true;
+        }
+      }
+      if (deletionState === 'complete') await loadAdminUsers();
+      if (deletionMessage) showPlanMessage(deletionMessage, false, 'acct-admin-message');
+    });
+    actionsCell.appendChild(deleteAccount);
+  }
+  row.appendChild(actionsCell);
   return row;
 }
 
@@ -1645,7 +1690,7 @@ async function loadGiftCodes(expectedUid) {
   if (!codes.length) {
     const row = document.createElement('tr');
     const cell = addCell(row, 'Noch keine Geschenkcodes.', 'account-admin-empty');
-    cell.colSpan = 5;
+    cell.colSpan = 6;
     tbody.appendChild(row);
     return;
   }

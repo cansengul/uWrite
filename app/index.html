@@ -118,13 +118,6 @@ Retrieved 2026-07-13, License - CC BY-SA 4.0
 <!-- Capture beforeinstallprompt as early as possible (it fires once, early
      in the page lifecycle). Stored globally so the install-modal IIFE can
      read it regardless of when it runs. -->
-<script>
-  window._mwDeferredPrompt = null;
-  window.addEventListener('beforeinstallprompt', function(event){
-    event.preventDefault();
-    window._mwDeferredPrompt = event;
-  });
-</script>
 
 
 <!-- ================================================================= -->
@@ -197,7 +190,6 @@ Retrieved 2026-07-13, License - CC BY-SA 4.0
         <i data-lucide="chevron-down" style="width:11px;height:11px;opacity:0.75"></i>
       </button>
     </div>
-    <div id="sync-badge" class="sync-badge" aria-hidden="true"></div>
     <!-- Auth button + dropdown -->
     <div class="user-menu-wrap" id="user-menu-wrap">
       <div class="auth-skeleton hbtn gn" id="auth-skeleton" aria-hidden="true">
@@ -205,6 +197,7 @@ Retrieved 2026-07-13, License - CC BY-SA 4.0
         <span class="auth-skeleton-name"></span>
       </div>
       <button class="hbtn gn" id="auth-btn" onclick="handleAuthBtn(event)" hidden>
+        <span id="sync-badge" class="sync-badge sync-idle" aria-hidden="true" hidden></span>
         <i data-lucide="user" style="width:13px;height:13px"></i>Anmelden
       </button>
     </div>
@@ -1000,7 +993,7 @@ Retrieved 2026-07-13, License - CC BY-SA 4.0
       <p id="acct-admin-users-no-results" class="account-admin-users-no-results" role="status" hidden>Keine Nutzer gefunden.</p>
       <div class="account-admin-table-wrap account-admin-users-table-wrap">
         <table class="account-admin-table account-admin-users-table">
-          <thead><tr><th>Nutzer</th><th>Tarif</th><th>Heute</th><th>30 Tage</th><th>Tagesbonus*</th></tr></thead>
+          <thead><tr><th>Nutzer</th><th>Tarif</th><th>Heute</th><th>30 Tage</th><th>Tagesbonus*</th><th>Aktion</th></tr></thead>
           <tbody id="acct-admin-users"></tbody>
         </table>
       </div>

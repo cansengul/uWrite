@@ -4,39 +4,26 @@ User-visible changes to uWrite.
 
 ## [Unreleased]
 
-
-## [1.6.6] - 2026-12-27
-
-### Fixed
-- Complete the first Google sign-in for existing MagicWrite users and show eligible welcome offers.
-- Show eligible email-based users their welcome offer after their uWrite email is verified.
-
-## [1.6.5] - 2026-12-27
+### Changed
+- Align the account avatar and label to the left in the account pill and loading skeleton, and style the skeleton avatar to match the sync ring.
+- Center the account name beside the avatar and refine the round avatar skeleton.
+- Delete non-admin accounts immediately from the admin dashboard; keep cleanup running only when active background work must finish.
 
 ### Fixed
-- Show the install prompt after skipping the welcome tutorial.
-- Keep the welcome dialog dismissed after the user skips it.
-
-## [1.6.4] - 2026-12-27
-
-### Fixed
-- Restore the app install dialog in browsers that support PWA installation.
-
-## [1.6.3] - 2026-12-27
-
-### Fixed
-- Show the uWrite logo in the welcome screen.
+- Ensure deleting an account manually also removes its associated support conversations.
 
 ## [1.6.2] - 2026-12-27
 
-### Fixed
-- Recover app startup when a mobile browser removes cached app files.
-- Make the update recovery action install the ready app version reliably.
+### Added
+- Let admins delete user accounts from the dashboard while protecting accounts with an active admin address.
+
+### Changed
+- Match account-pill fallback avatars to the alias initials shown on offer pages, and surround them with a separated sync-status ring.
 
 ## [1.6.1] - 2026-12-27
 
 ### Fixed
-- Allow installing a pending app update after a hard reload is used to recover startup.
+- Make the first Google sign-in for existing MagicWrite users complete reliably and show the welcome offer.
 
 ## [1.6.0] - 2026-12-27
 

@@ -5,8 +5,8 @@ import { normalizeEmailName } from './email-utils.js';
 const AUTH_PROFILE_CACHE_KEY = 'mw-auth-profile';
 let authStateResolved = false;
 let deviceIsOnline = navigator.onLine;
+const syncBadgeElement = document.getElementById('sync-badge');
 const LEGACY_FIREBASE_APP_NAME = 'magicwrite-legacy';
-let pendingMagicWriteMigration = null;
 
 function getLegacyFirebaseApp(){
   const existing=firebase.apps.find(app=>app.name===LEGACY_FIREBASE_APP_NAME);
@@ -52,6 +52,43 @@ async function deleteCloudProfile(){
   }
 }
 
+async function queueAccountDeletion(){
+  if(!fbUser||!fbAuth) throw new Error('Bitte melde dich an, bevor du dein Konto löschst.');
+  const endpoint=(window.UMATE_WORKER_URL||'https://umate-api.canmatteo.workers.dev/').replace(/\/+$/,'');
+  const response=await fetch(`${endpoint}/account/delete`,{
+    method:'POST',
+    headers:{
+      'Content-Type':'application/json',
+      Authorization:`Bearer ${await fbUser.getIdToken(true)}`
+    },
+    body:'{}'
+  });
+  let result;
+  try{ result=await response.json(); }
+  catch{ throw new Error('Der Kontodienst hat eine ungültige Antwort geliefert.'); }
+  if(!response.ok){
+    const error=new Error(result?.error||'Die Kontolöschung konnte nicht eingereiht werden.');
+    error.code=result?.code||'account-deletion-failed';
+    throw error;
+  }
+  if(result?.accepted!==true) throw new Error('Der Kontodienst hat die Löschanfrage nicht bestätigt.');
+
+  try{
+    await fbAuth.signOut();
+  }catch(error){
+    clearCachedAuthProfile();
+    closeSettings();
+    closeVerifyRequiredModal();
+    console.error('uWrite: Die Kontolöschung wurde eingereiht, aber die Abmeldung ist fehlgeschlagen.',error);
+    showToast('Kontolöschung eingereiht. Bitte melde dich manuell ab.');
+    return;
+  }
+  clearCachedAuthProfile();
+  closeSettings();
+  closeVerifyRequiredModal();
+  showToast('Kontolöschung wurde eingereiht');
+}
+
 document.getElementById('migration-reward-close')?.addEventListener('click',()=>{
   document.getElementById('migration-reward-dialog')?.close();
 });
@@ -60,7 +97,6 @@ async function completeMagicWriteMigration(targetUser,legacyApp,legacyUser){
   const legacyAuth=legacyApp.auth();
   try{
     if(!legacyUser.emailVerified) return {legacyEmailUnverified:true};
-    if(!targetUser.emailVerified) return {targetEmailUnverified:true};
     const [legacyIdToken,legacyProfileSnap]=await Promise.all([
       legacyUser.getIdToken(true),
       legacyApp.database().ref(`users/${legacyUser.uid}`).once('value')
@@ -99,25 +135,6 @@ async function completeMagicWriteMigration(targetUser,legacyApp,legacyUser){
       try{ await legacyAuth.signOut(); }
       catch(error){ console.warn('MagicWrite: Die temporäre Anmeldung konnte nicht beendet werden.',error); }
     }
-  }
-}
-
-function rememberPendingMagicWriteMigration(user,result,password){
-  if(result?.targetEmailUnverified&&typeof password==='string'){
-    pendingMagicWriteMigration={uid:user.uid,password,attempting:false};
-  }else if(pendingMagicWriteMigration?.uid===user.uid){
-    pendingMagicWriteMigration=null;
-  }
-}
-
-async function completePendingMagicWriteMigration(user){
-  const pending=pendingMagicWriteMigration;
-  if(!pending||pending.uid!==user?.uid||!user.emailVerified||pending.attempting) return null;
-  pending.attempting=true;
-  try{
-    return await tryMigrateMagicWriteUser(user,{password:pending.password});
-  }finally{
-    if(pendingMagicWriteMigration===pending) pendingMagicWriteMigration=null;
   }
 }
 
@@ -183,6 +200,15 @@ async function createUWriteAccountFromMagicWrite(email,password){
 function formatAccountName(displayName){
   const trimmedName = typeof displayName === 'string' ? normalizeEmailName(displayName).trim() : '';
   return trimmedName ? trimmedName.split(/\s+/)[0] : '';
+}
+
+function accountAvatarInitials(label){
+  const accountLabel = typeof label === 'string' ? label.trim().slice(0, 120) : '';
+  const source = accountLabel.includes('@') ? accountLabel.slice(0, accountLabel.lastIndexOf('@')) : accountLabel;
+  const language = window.getAppLanguage?.() === 'en' ? 'en-US' : 'de-DE';
+  return source.split(/[\s._-]+/).filter(Boolean).slice(0, 2)
+    .map(part => Array.from(part)[0].toLocaleUpperCase(language))
+    .join('') || 'u';
 }
 
 function readCachedAuthProfile(){
@@ -262,9 +288,6 @@ function initFirebase(){
     // Auth state
     fbAuth.onAuthStateChanged(async user => {
       fbUser = user;
-      if(pendingMagicWriteMigration&&pendingMagicWriteMigration.uid!==user?.uid){
-        pendingMagicWriteMigration=null;
-      }
       authStateResolved = true;
       if(user) cacheAuthProfile(user);
       else if(deviceIsOnline) clearCachedAuthProfile();
@@ -309,7 +332,7 @@ function initFirebase(){
 
 // ── SYNC STATUS BADGE ──────────────────────────────────────
 function setSyncStatus(status){
-  const badge = document.getElementById('sync-badge');
+  const badge = syncBadgeElement;
   if(!badge) return;
   const cfg = {
     idle:     { label: '', cls: 'sync-idle' },
@@ -321,6 +344,7 @@ function setSyncStatus(status){
   };
   const c = cfg[status] || cfg.idle;
   badge.className = 'sync-badge ' + c.cls;
+  badge.hidden = status === 'idle';
   badge.title = c.label;
   badge.setAttribute('aria-label', c.label);
   badge.setAttribute('aria-hidden', status === 'idle' ? 'true' : 'false');
@@ -343,13 +367,15 @@ function updateAuthUI(user){
     const formattedName = formatAccountName(profile.displayName);
     const name = formattedName || (user && user.email ? user.email.split('@')[0] : 'Konto');
     const nameStr = formattedName || name;
-    btn.innerHTML = '';
+    const avatarLabel = profile.displayName || (user && user.email) || name;
+    const avatarWrap = document.createElement('span');
+    avatarWrap.className = 'account-avatar-wrap';
+    btn.replaceChildren();
     const appendFallbackAvatar = () => {
       const avatar = document.createElement('div');
       avatar.className = 'user-avatar-initial';
-      avatar.innerHTML = '<i data-lucide="user-round" style="width:13px;height:13px"></i>';
-      btn.insertBefore(avatar, btn.firstChild);
-      if(window.lucide) lucide.createIcons();
+      avatar.textContent = accountAvatarInitials(avatarLabel);
+      avatarWrap.appendChild(avatar);
     };
     if(photoURL){
       const img = document.createElement('img');
@@ -359,12 +385,14 @@ function updateAuthUI(user){
         img.remove();
         appendFallbackAvatar();
       };
-      btn.appendChild(img);
+      avatarWrap.appendChild(img);
     } else {
       appendFallbackAvatar();
     }
+    if(syncBadgeElement) avatarWrap.appendChild(syncBadgeElement);
+    btn.appendChild(avatarWrap);
     const span = document.createElement('span');
-    span.style.cssText = 'max-width:80px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px';
+    span.className = 'account-name-label';
     span.textContent = nameStr;
     btn.appendChild(span);
     btn.title = user ? (user.email || '') : name;
@@ -372,6 +400,7 @@ function updateAuthUI(user){
     setSyncStatus(deviceIsOnline ? 'synced' : 'offline');
   } else {
     btn.innerHTML = '<i data-lucide="user" style="width:13px;height:13px"></i>Anmelden';
+    if(syncBadgeElement) btn.appendChild(syncBadgeElement);
     btn.disabled = false;
     btn.title = '';
     if(!showSkeleton && !localStorage.getItem('mw-auth-pulse-shown')){
@@ -713,7 +742,6 @@ async function signInWithEmail(){
   try{
     let cred;
     let migration=null;
-    let migrationAttempted=false;
     let createdFromMagicWrite=false;
     try{
       cred=await fbAuth.signInWithEmailAndPassword(email,pw);
@@ -723,14 +751,13 @@ async function signInWithEmail(){
       if(!migrated) throw signInError;
       cred=migrated.credential;
       migration=migrated.migration;
-      migrationAttempted=true;
       createdFromMagicWrite=migrated.created;
       if(migrated.migrationError){
         console.error('MagicWrite-Übernahme fehlgeschlagen:',migrated.migrationError);
         showToast('Konto erstellt. Die MagicWrite-Übernahme konnte gerade nicht abgeschlossen werden.');
       }
     }
-    if(!migrationAttempted){
+    if(!migration){
       try{
         migration=await tryMigrateMagicWriteUser(cred.user,{password:pw});
       }catch(error){
@@ -738,7 +765,6 @@ async function signInWithEmail(){
         showToast('Anmeldung erfolgreich. Die MagicWrite-Übernahme konnte gerade nicht abgeschlossen werden.');
       }
     }
-    rememberPendingMagicWriteMigration(cred.user,migration,pw);
     // Check email verification
     if(!cred.user.emailVerified&&!migration?.emailVerified){
       if(createdFromMagicWrite) await cred.user.sendEmailVerification();
@@ -776,7 +802,6 @@ async function registerWithEmail(){
       console.error('MagicWrite-Übernahme fehlgeschlagen:',error);
       showToast('Konto erstellt. Die MagicWrite-Übernahme konnte gerade nicht abgeschlossen werden.');
     }
-    rememberPendingMagicWriteMigration(cred.user,migration,pw);
     if(migration?.emailVerified){
       closeLoginModal();
     }else{
@@ -820,12 +845,6 @@ async function checkVerificationStatus(){
     if(fbUser?.emailVerified){
       // Force token refresh so Firebase rules see email_verified:true immediately
       await fbUser.getIdToken(true);
-      try{
-        await completePendingMagicWriteMigration(fbUser);
-      }catch(error){
-        console.error('MagicWrite-Übernahme fehlgeschlagen:',error);
-        showToast('Die MagicWrite-Übernahme konnte gerade nicht abgeschlossen werden.');
-      }
       closeLoginModal();
       closeVerifyRequiredModal();
       showToast('E-Mail bestätigt ✓ Willkommen!');
@@ -866,12 +885,6 @@ async function checkVerificationAndLoad(){
     if(fbUser?.emailVerified){
       // Force token refresh so Firebase rules see email_verified:true immediately
       await fbUser.getIdToken(true);
-      try{
-        await completePendingMagicWriteMigration(fbUser);
-      }catch(error){
-        console.error('MagicWrite-Übernahme fehlgeschlagen:',error);
-        showToast('Die MagicWrite-Übernahme konnte gerade nicht abgeschlossen werden.');
-      }
       closeVerifyRequiredModal();
       showToast('E-Mail bestätigt ✓ Daten werden geladen…');
       updateAccountSection();
@@ -936,12 +949,7 @@ async function reauthAndDelete(){
     const credential = firebase.auth.EmailAuthProvider.credential(fbUser.email, pw);
     await fbUser.reauthenticateWithCredential(credential);
     closeReauthModal();
-    // Only remove DB data if verified (unverified users have no DB data)
-    if(fbUser.emailVerified) await deleteCloudProfile();
-    await fbUser.delete();
-    closeSettings();
-    closeVerifyRequiredModal();
-    showToast('Konto wurde gelöscht');
+    await queueAccountDeletion();
   }catch(err){
     const errEl = document.getElementById('reauth-err');
     if(errEl){
@@ -960,22 +968,16 @@ async function deleteAccount(){
   if(!fbUser) return;
   const confirmed=await window.showConfirmationDialog({
     title:'Konto löschen?',
-    description:'Dein Konto und alle Cloud-Daten werden dauerhaft gelöscht. Lokale Daten bleiben erhalten.',
+    description:'Dein Konto, alle Cloud-Daten und deine Supportunterhaltungen werden zur Löschung eingereiht. Lokale Daten bleiben erhalten.',
     confirmLabel:'Konto löschen'
   });
   if(!confirmed) return;
 
   const providerIds = fbUser.providerData.map(p => p.providerId);
   const isEmailUser = providerIds.includes('password');
-  // Unverified users have no DB data (rules block writes) — skip the DB remove
-  const hasDbData = fbUser.emailVerified;
 
   try{
-    if(hasDbData) await deleteCloudProfile();
-    await fbUser.delete();
-    closeSettings();
-    closeVerifyRequiredModal();
-    showToast('Konto wurde gelöscht');
+    await queueAccountDeletion();
   }catch(err){
     if(err.code === 'auth/requires-recent-login'){
       if(isEmailUser){
@@ -984,11 +986,7 @@ async function deleteAccount(){
         try{
           const provider = new firebase.auth.GoogleAuthProvider();
           await fbUser.reauthenticateWithPopup(provider);
-          if(hasDbData) await deleteCloudProfile();
-          await fbUser.delete();
-          closeSettings();
-          closeVerifyRequiredModal();
-          showToast('Konto wurde gelöscht');
+          await queueAccountDeletion();
         }catch(reauthErr){
           if(reauthErr.code !== 'auth/popup-closed-by-user'){
             showToast('Fehler beim Löschen: ' + (reauthErr.message || reauthErr.code));

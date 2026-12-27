@@ -840,6 +840,8 @@ body.admin-workspace-open #mobile-export-btn { display:none!important }
 .account-admin-table tbody tr:nth-child(even) { background:var(--umate-summary-fill) }
 .account-admin-user-email { color:var(--ink);font-weight:600 }
 .account-admin-user-id { display:block;max-width:145px;overflow:hidden;color:var(--ink-soft);text-overflow:ellipsis }
+.account-admin-protected { color:var(--ink-soft);font-size:10px }
+.account-admin-users-table button.smodal-btn.danger { color:var(--destructive) }
 .account-admin-row-controls { display:flex;align-items:center;gap:5px;margin-top:5px }
 .account-admin-credit-controls { display:grid;grid-template-columns:80px 110px;align-items:center }
 .account-admin-row-controls select,.account-admin-row-controls input {
@@ -1889,10 +1891,11 @@ body.admin-workspace-open #mobile-export-btn { display:none!important }
 @media (max-width:1400px) {
   .account-admin-users-table { table-layout:fixed;white-space:normal }
   .account-admin-users-table th,.account-admin-users-table td { overflow-wrap:anywhere;padding:5px }
-  .account-admin-users-table th:nth-child(1) { width:23% }
-  .account-admin-users-table th:nth-child(2) { width:31% }
-  .account-admin-users-table th:nth-child(3),.account-admin-users-table th:nth-child(4) { width:10% }
-  .account-admin-users-table th:nth-child(5) { width:26% }
+  .account-admin-users-table th:nth-child(1) { width:20% }
+  .account-admin-users-table th:nth-child(2) { width:28% }
+  .account-admin-users-table th:nth-child(3),.account-admin-users-table th:nth-child(4) { width:9% }
+  .account-admin-users-table th:nth-child(5) { width:22% }
+  .account-admin-users-table th:nth-child(6) { width:12% }
   .account-admin-users-table .account-admin-row-controls { flex-wrap:wrap }
   .account-admin-users-table .account-admin-row-controls select,
   .account-admin-users-table .account-admin-row-controls input { box-sizing:border-box;min-width:0;max-width:100% }
