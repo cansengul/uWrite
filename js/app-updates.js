@@ -180,7 +180,8 @@ function watchInstallingWorker(registration) {
   const worker = registration.installing;
   if (!worker) return;
   worker.addEventListener('statechange', () => {
-    if (worker.state === 'installed' && navigator.serviceWorker.controller) {
+    if (worker.state === 'installed' &&
+      (registration.waiting === worker || navigator.serviceWorker.controller)) {
       setUpdateAvailable();
     } else if (worker.state === 'installed') {
       updateStatus('Du verwendest die neueste Version.');
@@ -215,8 +216,8 @@ function getWorkerVersionInfo(worker) {
 }
 
 async function hasUnappliedUpdate(registration) {
-  if (registration.waiting && navigator.serviceWorker.controller) return true;
-  if (registration.waiting || registration.installing || !registration.active || !navigator.serviceWorker.controller) {
+  if (registration.waiting) return true;
+  if (registration.installing || !registration.active || !navigator.serviceWorker.controller) {
     return false;
   }
   const info = await getWorkerVersionInfo(registration.active);
@@ -235,7 +236,7 @@ async function getUpdateRegistration() {
     updateStatus('Ein Update wird heruntergeladen …');
     watchInstallingWorker(appUpdateRegistration);
   });
-  if (appUpdateRegistration.waiting && navigator.serviceWorker.controller) {
+  if (appUpdateRegistration.waiting) {
     setUpdateAvailable();
   } else if (appUpdateRegistration.installing) {
     watchInstallingWorker(appUpdateRegistration);
@@ -300,7 +301,7 @@ async function installAppUpdate({automatic = false} = {}) {
   const registration = appUpdateRegistration;
   const waitingWorker = registration?.waiting;
   const updateWorker = waitingWorker || registration?.active;
-  if (!updateWorker || !navigator.serviceWorker.controller) {
+  if (!updateWorker || (!waitingWorker && !navigator.serviceWorker.controller)) {
     updateStatus('Update-Prüfung fehlgeschlagen.');
     return;
   }

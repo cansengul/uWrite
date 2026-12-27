@@ -2,7 +2,10 @@
 
 User-visible changes to uWrite.
 
-## [Unreleased]
+## [1.6.1] - 2026-12-27
+
+### Fixed
+- Allow installing a pending app update after a hard reload is used to recover startup.
 
 ## [1.6.0] - 2026-12-27
 
