@@ -6,6 +6,7 @@ const AUTH_PROFILE_CACHE_KEY = 'mw-auth-profile';
 let authStateResolved = false;
 let deviceIsOnline = navigator.onLine;
 const LEGACY_FIREBASE_APP_NAME = 'magicwrite-legacy';
+let pendingMagicWriteMigration = null;
 
 function getLegacyFirebaseApp(){
   const existing=firebase.apps.find(app=>app.name===LEGACY_FIREBASE_APP_NAME);
@@ -58,6 +59,7 @@ async function completeMagicWriteMigration(targetUser,legacyApp,legacyUser){
   const legacyAuth=legacyApp.auth();
   try{
     if(!legacyUser.emailVerified) return {legacyEmailUnverified:true};
+    if(!targetUser.emailVerified) return {targetEmailUnverified:true};
     const [legacyIdToken,legacyProfileSnap]=await Promise.all([
       legacyUser.getIdToken(true),
       legacyApp.database().ref(`users/${legacyUser.uid}`).once('value')
@@ -96,6 +98,25 @@ async function completeMagicWriteMigration(targetUser,legacyApp,legacyUser){
       try{ await legacyAuth.signOut(); }
       catch(error){ console.warn('MagicWrite: Die temporäre Anmeldung konnte nicht beendet werden.',error); }
     }
+  }
+}
+
+function rememberPendingMagicWriteMigration(user,result,password){
+  if(result?.targetEmailUnverified&&typeof password==='string'){
+    pendingMagicWriteMigration={uid:user.uid,password,attempting:false};
+  }else if(pendingMagicWriteMigration?.uid===user.uid){
+    pendingMagicWriteMigration=null;
+  }
+}
+
+async function completePendingMagicWriteMigration(user){
+  const pending=pendingMagicWriteMigration;
+  if(!pending||pending.uid!==user?.uid||!user.emailVerified||pending.attempting) return null;
+  pending.attempting=true;
+  try{
+    return await tryMigrateMagicWriteUser(user,{password:pending.password});
+  }finally{
+    if(pendingMagicWriteMigration===pending) pendingMagicWriteMigration=null;
   }
 }
 
@@ -241,6 +262,9 @@ function initFirebase(){
     // Auth state
     fbAuth.onAuthStateChanged(async user => {
       fbUser = user;
+      if(pendingMagicWriteMigration&&pendingMagicWriteMigration.uid!==user?.uid){
+        pendingMagicWriteMigration=null;
+      }
       authStateResolved = true;
       if(user) cacheAuthProfile(user);
       else if(deviceIsOnline) clearCachedAuthProfile();
@@ -689,6 +713,7 @@ async function signInWithEmail(){
   try{
     let cred;
     let migration=null;
+    let migrationAttempted=false;
     let createdFromMagicWrite=false;
     try{
       cred=await fbAuth.signInWithEmailAndPassword(email,pw);
@@ -698,13 +723,14 @@ async function signInWithEmail(){
       if(!migrated) throw signInError;
       cred=migrated.credential;
       migration=migrated.migration;
+      migrationAttempted=true;
       createdFromMagicWrite=migrated.created;
       if(migrated.migrationError){
         console.error('MagicWrite-Übernahme fehlgeschlagen:',migrated.migrationError);
         showToast('Konto erstellt. Die MagicWrite-Übernahme konnte gerade nicht abgeschlossen werden.');
       }
     }
-    if(!migration){
+    if(!migrationAttempted){
       try{
         migration=await tryMigrateMagicWriteUser(cred.user,{password:pw});
       }catch(error){
@@ -712,6 +738,7 @@ async function signInWithEmail(){
         showToast('Anmeldung erfolgreich. Die MagicWrite-Übernahme konnte gerade nicht abgeschlossen werden.');
       }
     }
+    rememberPendingMagicWriteMigration(cred.user,migration,pw);
     // Check email verification
     if(!cred.user.emailVerified&&!migration?.emailVerified){
       if(createdFromMagicWrite) await cred.user.sendEmailVerification();
@@ -749,6 +776,7 @@ async function registerWithEmail(){
       console.error('MagicWrite-Übernahme fehlgeschlagen:',error);
       showToast('Konto erstellt. Die MagicWrite-Übernahme konnte gerade nicht abgeschlossen werden.');
     }
+    rememberPendingMagicWriteMigration(cred.user,migration,pw);
     if(migration?.emailVerified){
       closeLoginModal();
     }else{
@@ -792,6 +820,12 @@ async function checkVerificationStatus(){
     if(fbUser?.emailVerified){
       // Force token refresh so Firebase rules see email_verified:true immediately
       await fbUser.getIdToken(true);
+      try{
+        await completePendingMagicWriteMigration(fbUser);
+      }catch(error){
+        console.error('MagicWrite-Übernahme fehlgeschlagen:',error);
+        showToast('Die MagicWrite-Übernahme konnte gerade nicht abgeschlossen werden.');
+      }
       closeLoginModal();
       closeVerifyRequiredModal();
       showToast('E-Mail bestätigt ✓ Willkommen!');
@@ -832,6 +866,12 @@ async function checkVerificationAndLoad(){
     if(fbUser?.emailVerified){
       // Force token refresh so Firebase rules see email_verified:true immediately
       await fbUser.getIdToken(true);
+      try{
+        await completePendingMagicWriteMigration(fbUser);
+      }catch(error){
+        console.error('MagicWrite-Übernahme fehlgeschlagen:',error);
+        showToast('Die MagicWrite-Übernahme konnte gerade nicht abgeschlossen werden.');
+      }
       closeVerifyRequiredModal();
       showToast('E-Mail bestätigt ✓ Daten werden geladen…');
       updateAccountSection();

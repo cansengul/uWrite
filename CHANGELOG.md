@@ -4,6 +4,7 @@ User-visible changes to uWrite.
 
 ## [Unreleased]
 
+- Grant eligible MagicWrite users their 7-day uMate Plus migration trial immediately after verifying their uWrite email.
 
 ## [1.6.5] - 2026-12-27
 
