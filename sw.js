@@ -1,7 +1,7 @@
 // uWrite – Service Worker
 // Offline-PWA + Firebase
 
-const CACHE_VERSION = 'uwrite-v1.6.1';
+const CACHE_VERSION = 'uwrite-v1.6.2';
 const IS_DEVELOPMENT = /-beta\.[a-f0-9]{64}$/.test(CACHE_VERSION) ||
   ['localhost', '127.0.0.1', '[::1]'].includes(self.location.hostname);
 const CONTROL_CACHE = 'uwrite-control';
@@ -24,29 +24,94 @@ const UPDATE_RECOVERY_UI = `
   button.textContent = english ? 'Install' : 'Installieren';
   later.textContent = english ? 'Later' : 'Später';
   later.addEventListener('click', () => document.getElementById('uwrite-cache-update').remove());
-  button.addEventListener('click', () => {
-    const worker = navigator.serviceWorker.controller;
-    if (!worker) {
-      message.textContent = english ? 'The update is not ready. Reload and try again.' : 'Das Update ist nicht bereit. Lade die Seite neu und versuche es erneut.';
-      return;
+  const waitForWorkerActivation = (registration, worker) => new Promise((resolve, reject) => {
+    let timeout;
+    const cleanup = () => {
+      clearTimeout(timeout);
+      worker.removeEventListener('statechange', check);
+      navigator.serviceWorker.removeEventListener('controllerchange', check);
+    };
+    const finish = error => {
+      cleanup();
+      if (error) reject(error);
+      else resolve();
+    };
+    const check = () => {
+      if (registration.active === worker && worker.state === 'activated') finish();
+      else if (worker.state === 'redundant') finish(new Error('The waiting update could not activate.'));
+    };
+    timeout = setTimeout(() => finish(new Error('The waiting update did not activate in time.')), 20000);
+    worker.addEventListener('statechange', check);
+    navigator.serviceWorker.addEventListener('controllerchange', check);
+    try {
+      worker.postMessage('SKIP_WAITING');
+      check();
+    } catch (error) {
+      finish(error);
     }
-    button.disabled = true;
+  });
+  const approveActiveWorker = worker => new Promise((resolve, reject) => {
     const channel = new MessageChannel();
     const timeout = setTimeout(() => {
       channel.port1.close();
-      button.disabled = false;
-      message.textContent = english ? 'Installation failed. Please try again.' : 'Die Installation ist fehlgeschlagen. Bitte versuche es erneut.';
+      reject(new Error('The active worker did not confirm the update.'));
     }, 10000);
     channel.port1.onmessage = event => {
       if (event.data?.type !== 'UPDATE_READY') return;
       clearTimeout(timeout);
       channel.port1.close();
-      location.reload();
+      resolve();
     };
-    worker.postMessage({type: 'ACTIVATE_UPDATE'}, [channel.port2]);
+    try {
+      worker.postMessage({type: 'ACTIVATE_UPDATE'}, [channel.port2]);
+    } catch (error) {
+      clearTimeout(timeout);
+      channel.port1.close();
+      reject(error);
+    }
+  });
+  button.addEventListener('click', async () => {
+    button.disabled = true;
+    message.textContent = english ? 'Installing the update …' : 'Update wird installiert …';
+    try {
+      if (!('serviceWorker' in navigator) || typeof MessageChannel === 'undefined') {
+        throw new Error('Service worker updates are not supported in this browser.');
+      }
+      const registration = await navigator.serviceWorker.getRegistration();
+      if (!registration) throw new Error('The app service worker could not be found.');
+      if (registration.waiting) {
+        await waitForWorkerActivation(registration, registration.waiting);
+      } else if (registration.active) {
+        await approveActiveWorker(registration.active);
+      } else {
+        throw new Error('No app service worker is ready to install.');
+      }
+      location.reload();
+    } catch (error) {
+      button.disabled = false;
+      message.textContent = english ? 'Installation failed. Please try again.' : 'Die Installation ist fehlgeschlagen. Bitte versuche es erneut.';
+      console.error('uWrite: Update recovery failed.', error);
+    }
   });
 })();
 </script>`;
+
+const UPDATE_RECOVERY_PAGE = `<!doctype html>
+<html lang="de">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>uWrite – Update</title></head>
+<body style="margin:0;padding:24px;font:16px sans-serif;color:#161b2a">
+  <main><h1>uWrite</h1><p>Die App-Datei fehlt im freigegebenen Offline-Speicher. Installiere das bereitstehende Update, um uWrite wieder zu öffnen.</p></main>
+  ${UPDATE_RECOVERY_UI}
+</body>
+</html>`;
+
+const OFFLINE_RECOVERY_PAGE = `<!doctype html>
+<html lang="de">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>uWrite – Offline</title></head>
+<body style="margin:0;padding:24px;font:16px sans-serif;color:#161b2a">
+  <main><h1>uWrite ist vorübergehend nicht verfügbar</h1><p>Eine benötigte App-Datei fehlt im Offline-Speicher. Stelle eine Internetverbindung her und lade diese Seite erneut. Deine gespeicherten Daten werden nicht gelöscht.</p><p><a href="">Erneut laden</a></p></main>
+</body>
+</html>`;
 
 const APP_SHELL = [
   './',
@@ -160,6 +225,10 @@ const APP_SHELL = [
   './icons/splash_screens/iPhone_Duo_(Open)_landscape.png',
   './icons/splash_screens/iPhone_Duo_(Open)_portrait.png',
 ];
+
+const APP_SHELL_PATHS = new Set(
+  APP_SHELL.map(path => new URL(path, self.registration.scope).pathname)
+);
 
 const EXPORT_LIBRARIES = [
   'https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',
@@ -413,7 +482,35 @@ self.addEventListener('fetch', (event) => {
         }
       }
       if (cached) return cached;
-      if (isSameOrigin && (request.mode === 'navigate' || /\.(?:html?|m?js|css|json)$/i.test(url.pathname))) {
+      const isAppResource = request.mode === 'navigate' || APP_SHELL_PATHS.has(url.pathname);
+      if (isSameOrigin && activeCacheName === CACHE_VERSION && isAppResource) {
+        try {
+          const response = await fetch(request, {cache: 'no-store'});
+          if (response.ok) {
+            try {
+              await activeCache.put(request, response.clone());
+            } catch (error) {
+              console.warn('uWrite: Fehlende App-Datei konnte nicht im Cache repariert werden:', request.url, error);
+            }
+            return response;
+          }
+        } catch (error) {
+          console.warn('uWrite: Fehlende App-Datei konnte nicht aus dem Netzwerk geladen werden:', request.url, error);
+        }
+      }
+      if (isSameOrigin && request.mode === 'navigate') {
+        if (activeCacheName !== CACHE_VERSION) {
+          return new Response(UPDATE_RECOVERY_PAGE, {
+            status: 200,
+            headers: {'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store'}
+          });
+        }
+        return new Response(OFFLINE_RECOVERY_PAGE, {
+          status: 503,
+          headers: {'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store'}
+        });
+      }
+      if (isSameOrigin && /\.(?:html?|m?js|css|json)$/i.test(url.pathname)) {
         return new Response('Die freigegebene App-Datei fehlt im Cache. Bitte installiere das verfügbare Update.', {
           status: 503,
           headers: { 'Content-Type': 'text/plain; charset=utf-8' }

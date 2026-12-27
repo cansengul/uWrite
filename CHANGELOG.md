@@ -2,6 +2,15 @@
 
 User-visible changes to uWrite.
 
+## [Unreleased]
+
+
+## [1.6.2] - 2026-12-27
+
+### Fixed
+- Recover app startup when a mobile browser removes cached app files.
+- Make the update recovery action install the ready app version reliably.
+
 ## [1.6.1] - 2026-12-27
 
 ### Fixed
