@@ -5,6 +5,11 @@ User-visible changes to uWrite.
 ## [Unreleased]
 
 
+## [1.6.3] - 2026-12-27
+
+### Fixed
+- Show the uWrite logo in the welcome screen.
+
 ## [1.6.2] - 2026-12-27
 
 ### Fixed

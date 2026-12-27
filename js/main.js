@@ -376,7 +376,7 @@ function showTutorial(){
   if(content){
     content.innerHTML=`
       <div class="welcome-brand">
-        <img src="./icons/logo-mark.png" alt="">
+        <img src="/icons/logo-mark.png" alt="">
         <span>uWrite</span>
       </div>
       <div class="welcome-copy welcome-hero-copy">
