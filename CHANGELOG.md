@@ -5,6 +5,11 @@ User-visible changes to uWrite.
 ## [Unreleased]
 
 
+## [1.6.4] - 2026-12-27
+
+### Fixed
+- Restore the app install dialog in browsers that support PWA installation.
+
 ## [1.6.3] - 2026-12-27
 
 ### Fixed
