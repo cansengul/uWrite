@@ -5,6 +5,12 @@ User-visible changes to uWrite.
 ## [Unreleased]
 
 
+## [1.6.7] - 2026-12-27
+
+- Keep account deletion in progress if the app is closed and notify verified users when it finishes.
+- Fix an error that could appear while signing in with an existing handwriting profile.
+- Avoid repeating a completed profile transfer on later sign-ins.
+
 ## [1.6.6] - 2026-12-27
 
 ### Fixed

@@ -592,7 +592,9 @@ async function importLegacyProfile(legacyProfile){
         .put({name:'default',g:store.toJSON(),ts:Date.now()});
     }).catch(error=>console.error('Firebase: Übernommene Zeichen konnten nicht lokal gespeichert werden.',error));
   }
-  if(Object.values(_dirty).some(Boolean)) await pushToFirebase();
+  if(Object.values(_dirty).some(Boolean)&&!await pushToFirebase()){
+    throw new Error('Der MagicWrite-Profilimport wurde nicht vollständig synchronisiert.');
+  }
   return {importedCharacters:imported.length};
 }
 

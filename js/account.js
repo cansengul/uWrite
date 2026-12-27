@@ -6,11 +6,47 @@ const AUTH_PROFILE_CACHE_KEY = 'mw-auth-profile';
 let authStateResolved = false;
 let deviceIsOnline = navigator.onLine;
 const LEGACY_FIREBASE_APP_NAME = 'magicwrite-legacy';
+const MAGICWRITE_MIGRATION_CACHE_PREFIX = 'mw-magicwrite-migration-complete:';
 let pendingMagicWriteMigration = null;
 
 function getLegacyFirebaseApp(){
   const existing=firebase.apps.find(app=>app.name===LEGACY_FIREBASE_APP_NAME);
   return existing||firebase.initializeApp(LEGACY_FIREBASE_CONFIG,LEGACY_FIREBASE_APP_NAME);
+}
+
+function magicWriteMigrationCacheKey(uid){
+  return `${MAGICWRITE_MIGRATION_CACHE_PREFIX}${uid}`;
+}
+
+async function hasCompletedMagicWriteMigration(user){
+  if(!user?.uid||!window.fbDb) return false;
+  const cacheKey=magicWriteMigrationCacheKey(user.uid);
+  try{
+    if(localStorage.getItem(cacheKey)==='1') return true;
+  }catch(error){
+    console.warn('MagicWrite: Der lokale Migrationsstatus konnte nicht gelesen werden.',error);
+  }
+  try{
+    const snapshot=await window.fbDb.ref(`users/${user.uid}/magicWriteMigrationComplete`).once('value');
+    if(snapshot.val()!==true) return false;
+    try{ localStorage.setItem(cacheKey,'1'); }
+    catch(error){ console.warn('MagicWrite: Der lokale Migrationsstatus konnte nicht gespeichert werden.',error); }
+    return true;
+  }catch(error){
+    console.warn('MagicWrite: Der gespeicherte Migrationsstatus konnte nicht gelesen werden.',error);
+    return false;
+  }
+}
+
+async function rememberCompletedMagicWriteMigration(user){
+  if(!user?.uid||!window.fbDb) return;
+  try{
+    await window.fbDb.ref(`users/${user.uid}/magicWriteMigrationComplete`).set(true);
+  }catch(error){
+    console.warn('MagicWrite: Der dauerhafte Migrationsstatus konnte nicht gespeichert werden.',error);
+  }
+  try{ localStorage.setItem(magicWriteMigrationCacheKey(user.uid),'1'); }
+  catch(error){ console.warn('MagicWrite: Der lokale Migrationsstatus konnte nicht gespeichert werden.',error); }
 }
 
 function isMissingLegacyCredential(error){
@@ -93,6 +129,7 @@ async function completeMagicWriteMigration(targetUser,legacyApp,legacyUser){
     if(legacyProfileSnap.exists()){
       await importLegacyProfile(legacyProfileSnap.val());
     }
+    await rememberCompletedMagicWriteMigration(refreshedUser);
     return result;
   }finally{
     if(legacyAuth.currentUser?.uid===legacyUser.uid){
@@ -124,6 +161,7 @@ async function completePendingMagicWriteMigration(user){
 async function tryMigrateMagicWriteUser(targetUser,{password,googleCredential}={}){
   const email=String(targetUser?.email||'').trim().toLowerCase();
   if(!email) return null;
+  if(await hasCompletedMagicWriteMigration(targetUser)) return {alreadyMigrated:true};
   const legacyApp=getLegacyFirebaseApp();
   const legacyAuth=legacyApp.auth();
   try{
@@ -924,6 +962,37 @@ function closeReauthModal(){
   document.getElementById('reauth-modal').classList.remove('open');
 }
 
+async function submitAccountDeletion(){
+  const user=fbUser;
+  if(!user) return;
+  const endpoint=(window.UMATE_WORKER_URL||'https://umate-api.canmatteo.workers.dev/').replace(/\/+$/,'');
+  const response=await fetch(`${endpoint}/account/delete`,{
+    method:'POST',
+    headers:{Authorization:`Bearer ${await user.getIdToken()}`},
+    keepalive:true
+  });
+  let result;
+  try{ result=await response.json(); }
+  catch{ throw new Error('Der Kontolöschdienst hat eine ungültige Antwort geliefert.'); }
+  if(!response.ok||result.accepted!==true){
+    const error=new Error(result.error||'Die Kontolöschung konnte nicht gestartet werden.');
+    error.code=result.code||'account-delete-failed';
+    throw error;
+  }
+  closeSettings();
+  closeVerifyRequiredModal();
+  try{
+    await firebase.auth().signOut();
+    const message=result.emailNotification
+      ? 'Löschung gestartet. Du kannst schließen; wir versuchen, dir nach Abschluss eine E-Mail zu senden.'
+      : 'Löschung gestartet. Du kannst die App schließen.';
+    showToast(window.translateAppText?.(message)||message);
+  }catch{
+    const message='Löschung gestartet. Bitte App schließen; die Anmeldung konnte hier nicht beendet werden.';
+    showToast(window.translateAppText?.(message)||message);
+  }
+}
+
 async function reauthAndDelete(){
   if(!fbUser) return;
   const pw = document.getElementById('reauth-pw')?.value || '';
@@ -936,12 +1005,7 @@ async function reauthAndDelete(){
     const credential = firebase.auth.EmailAuthProvider.credential(fbUser.email, pw);
     await fbUser.reauthenticateWithCredential(credential);
     closeReauthModal();
-    // Only remove DB data if verified (unverified users have no DB data)
-    if(fbUser.emailVerified) await deleteCloudProfile();
-    await fbUser.delete();
-    closeSettings();
-    closeVerifyRequiredModal();
-    showToast('Konto wurde gelöscht');
+    await submitAccountDeletion();
   }catch(err){
     const errEl = document.getElementById('reauth-err');
     if(errEl){
@@ -958,24 +1022,19 @@ async function reauthAndDelete(){
 // ── ACCOUNT MANAGEMENT ─────────────────────────────────────
 async function deleteAccount(){
   if(!fbUser) return;
+  const translate=message=>window.translateAppText?.(message)||message;
   const confirmed=await window.showConfirmationDialog({
-    title:'Konto löschen?',
-    description:'Dein Konto und alle Cloud-Daten werden dauerhaft gelöscht. Lokale Daten bleiben erhalten.',
-    confirmLabel:'Konto löschen'
+    title:translate('Konto löschen?'),
+    description:translate('Dein uWrite-Konto und die zugehörigen uWrite-Cloud-Daten werden serverseitig gelöscht. Der Auftrag läuft weiter, wenn du die App schließt. Lokale Gerätekopien und dein separates MagicWrite-Original bleiben bestehen; ein minimaler Nachweis bereits gewährter Migrationsprämien kann erhalten bleiben. Falls deine E-Mail bestätigt ist, versuchen wir dir nach Abschluss eine Nachricht zu senden.'),
+    confirmLabel:translate('Konto löschen')
   });
   if(!confirmed) return;
 
   const providerIds = fbUser.providerData.map(p => p.providerId);
   const isEmailUser = providerIds.includes('password');
-  // Unverified users have no DB data (rules block writes) — skip the DB remove
-  const hasDbData = fbUser.emailVerified;
 
   try{
-    if(hasDbData) await deleteCloudProfile();
-    await fbUser.delete();
-    closeSettings();
-    closeVerifyRequiredModal();
-    showToast('Konto wurde gelöscht');
+    await submitAccountDeletion();
   }catch(err){
     if(err.code === 'auth/requires-recent-login'){
       if(isEmailUser){
@@ -984,11 +1043,7 @@ async function deleteAccount(){
         try{
           const provider = new firebase.auth.GoogleAuthProvider();
           await fbUser.reauthenticateWithPopup(provider);
-          if(hasDbData) await deleteCloudProfile();
-          await fbUser.delete();
-          closeSettings();
-          closeVerifyRequiredModal();
-          showToast('Konto wurde gelöscht');
+          await submitAccountDeletion();
         }catch(reauthErr){
           if(reauthErr.code !== 'auth/popup-closed-by-user'){
             showToast('Fehler beim Löschen: ' + (reauthErr.message || reauthErr.code));
