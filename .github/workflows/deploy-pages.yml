@@ -29,7 +29,47 @@ jobs:
         run: |
           mkdir -p site
           cp index.html 404.html manifest.json sw.js site/
-          cp -R app css icons js Upgrade Unsubscribe site/
+          cp -R app css icons Upgrade Unsubscribe site/
+          mkdir -p site/js
+          cp \
+            js/i18n.js js/tab-transitions.js js/landing.js js/main.js \
+            js/app-updates.js js/update-release-notes.mjs js/umate.js \
+            js/umate-time.js js/umate-retry.js js/umate-greetings.js \
+            js/umate-text-tools.js js/score-gauge.js \
+            js/umate-local-history.js js/umate-message-model.js \
+            js/umate-markdown.js js/umate-scroll-state.js \
+            js/export-share.js js/ink.js js/pens.js js/settings.js \
+            js/document.js js/page-model.js js/paper-math.js \
+            js/paper-template.js js/semantic-layout.js \
+            js/glyph-engine.js js/glyph-input.js \
+            js/firebase-glyph-codec.js js/firebase-sync.js \
+            js/email-utils.js js/account.js js/account-plans.js \
+            js/sales-email-logos.js js/sales-email-preview.js \
+            js/goodnotes-export.js \
+            site/js/
+          awk '
+            /^## \[Unreleased\]/ { hide = 1; next }
+            /^## \[/ { hide = 0 }
+            !hide { print }
+          ' CHANGELOG.md > site/CHANGELOG.md
+          if grep -Eiq 'backend|worker|firebase|cloudflare|smtp|database|migration|server|service account|token|secret|api key|rate.?limit|endpoint|schema|quota|credential' site/CHANGELOG.md; then
+            echo "Public release notes contain implementation-specific terms."
+            exit 1
+          fi
+          node <<'NODE'
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const worker = fs.readFileSync('sw.js', 'utf8');
+          const appShell = worker.match(/const APP_SHELL = \[([\s\S]*?)\];/);
+          if (!appShell) throw new Error('APP_SHELL was not found in sw.js.');
+          const missing = [...appShell[1].matchAll(/'([^']+)'/g)]
+            .map(([, asset]) => asset.replace(/^\.\//, ''))
+            .filter(asset => !fs.existsSync(path.join('site', asset)));
+          if (missing.length) {
+            console.error('APP_SHELL resources missing from the Pages artifact:', missing);
+            process.exit(1);
+          }
+          NODE
           printf '%s\n' 'uwrite.yunbom.com' > site/CNAME
           touch site/.nojekyll
       - name: Upload Pages artifact

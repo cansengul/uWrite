@@ -131,7 +131,7 @@ async function showPendingUpdateAnnouncement(registration) {
     const changelogResponse = await fetch(new URL('../CHANGELOG.md', import.meta.url));
     if (!changelogResponse.ok) throw new Error(`Changelog konnte nicht geladen werden (${changelogResponse.status}).`);
     const changelog = await changelogResponse.text();
-    const releaseNotes = extractReleaseNotes(changelog, installedVersion);
+    const releaseNotes = extractReleaseNotes(changelog, installedVersion, previousVersion);
     if (!releaseNotes) throw new Error(`Für Version ${installedVersion} fehlen Versionshinweise.`);
 
     const dialog = document.getElementById('update-whats-new');
@@ -144,7 +144,9 @@ async function showPendingUpdateAnnouncement(registration) {
 
     const isEnglish = window.getAppLanguage?.() === 'en';
     title.textContent = isEnglish ? "What's new in this update" : 'Neu in diesem Update';
-    versionLabel.textContent = `Version ${installedVersion}`;
+    versionLabel.textContent = previousVersion && previousVersion !== installedVersion
+      ? `Version ${previousVersion}–${installedVersion}`
+      : `Version ${installedVersion}`;
     const closeButton = document.getElementById('update-whats-new-close');
     const doneButton = document.getElementById('update-whats-new-done');
     if (closeButton) {
