@@ -4,7 +4,12 @@ User-visible changes to uWrite.
 
 ## [Unreleased]
 
-- Grant eligible MagicWrite users their 7-day uMate Plus migration trial immediately after verifying their uWrite email.
+
+## [1.6.6] - 2026-12-27
+
+### Fixed
+- Complete the first Google sign-in for existing MagicWrite users and show eligible welcome offers.
+- Show eligible email-based users their welcome offer after their uWrite email is verified.
 
 ## [1.6.5] - 2026-12-27
 

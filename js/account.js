@@ -19,7 +19,8 @@ function isMissingLegacyCredential(error){
     'auth/user-not-found',
     'auth/wrong-password',
     'auth/account-exists-with-different-credential',
-    'auth/operation-not-allowed'
+    'auth/operation-not-allowed',
+    'auth/admin-restricted-operation'
   ].includes(error?.code);
 }
 
@@ -130,8 +131,7 @@ async function tryMigrateMagicWriteUser(targetUser,{password,googleCredential}={
     if(typeof password==='string'){
       credential=await legacyAuth.signInWithEmailAndPassword(email,password);
     }else if(googleCredential){
-      const methods=await legacyAuth.fetchSignInMethodsForEmail(email);
-      if(!methods.includes('google.com')) return null;
+      // Email-enumeration protection hides provider methods; MagicWrite registration is disabled.
       credential=await legacyAuth.signInWithCredential(googleCredential);
     }else{
       return null;
