@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="de" data-theme="auto">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#EAF3F8" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#171E27" media="(prefers-color-scheme: dark)">
+  <meta name="color-scheme" content="light dark">
+  <meta name="referrer" content="no-referrer">
+  <title>Abmeldung · uWrite</title>
+  <style>
+    html { background: #f4f7fc; }
+    html[data-theme="dark"] { background: #111924; color-scheme: dark; }
+    @media (prefers-color-scheme: dark) {
+      html[data-theme="auto"] { background: #111924; color-scheme: dark; }
+    }
+  </style>
+  <script>
+    (function () {
+      var theme = 'auto';
+      try {
+        theme = localStorage.getItem('mw-theme') || 'auto';
+      } catch (_) {
+        theme = 'auto';
+      }
+      if (['light', 'dark', 'auto'].indexOf(theme) === -1) theme = 'auto';
+      var isDark = theme === 'dark' ||
+        (theme === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      document.documentElement.dataset.theme = theme;
+      document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
+      document.documentElement.style.backgroundColor = isDark ? '#111924' : '#f4f7fc';
+      var color = isDark ? '#171E27' : '#EAF3F8';
+      document.querySelectorAll('meta[name="theme-color"]').forEach(function (meta) {
+        meta.removeAttribute('media');
+        meta.setAttribute('content', color);
+      });
+    })();
+  </script>
+  <link rel="icon" href="/icons/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/Unsubscribe/unsubscribe.css">
+  <script type="module" src="/Unsubscribe/unsubscribe.js"></script>
+</head>
+<body>
+  <main class="unsubscribe-shell">
+    <header class="brand">
+      <img src="/icons/logo-mark.png" width="34" height="40" alt="">
+      <span>uWrite</span>
+    </header>
+    <section class="unsubscribe-panel" id="unsubscribe-panel" aria-labelledby="page-title">
+      <div class="offer-account" id="offer-account" hidden>
+        <span class="offer-avatar" id="offer-avatar" aria-hidden="true"></span>
+        <img class="offer-avatar-image" id="offer-avatar-image" alt="" referrerpolicy="no-referrer" hidden>
+        <span class="offer-account-name" id="offer-account-name"></span>
+      </div>
+      <div class="eyebrow" id="unsubscribe-status">E-MAIL-EINSTELLUNGEN</div>
+      <h1 id="page-title">Abmeldelink wird geprüft …</h1>
+      <p class="description" id="description">Einen Moment bitte.</p>
+      <p class="page-message" id="page-message" role="status" hidden></p>
+      <button class="confirm-button" id="confirm-button" type="button" hidden>Abmelden</button>
+    </section>
+    <footer>
+      <a href="/">Zur uWrite-App</a>
+      <span>Deine E-Mail-Einstellungen werden sicher verarbeitet.</span>
+    </footer>
+  </main>
+</body>
+</html>

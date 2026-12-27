@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="de" data-theme="auto">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f5f8fb">
+  <meta name="robots" content="noindex">
+  <meta name="description" content="Diese Seite wurde nicht gefunden. Kehre zur uWrite-Startseite zurück oder öffne die App.">
+  <title>Seite nicht gefunden – uWrite</title>
+  <script>
+    (function () {
+      if (location.protocol === 'file:') return;
+      var isGitHubProjectPage = location.hostname.endsWith('.github.io') &&
+        location.pathname.toLowerCase().startsWith('/uwrite/');
+      var base = document.createElement('base');
+      base.href = isGitHubProjectPage ? '/uwrite/' : '/';
+      document.head.appendChild(base);
+    })();
+  </script>
+  <link rel="icon" type="image/svg+xml" href="./icons/favicon.svg">
+  <link rel="stylesheet" href="./css/landing.css">
+  <script src="./js/landing.js" defer></script>
+  <style>
+    .not-found-page {
+      width: min(1180px, calc(100% - 48px));
+      min-height: calc(100vh - 76px);
+      margin: 0 auto;
+      padding: 48px 0 72px;
+      display: grid;
+      grid-template-columns: 1fr .8fr;
+      align-items: center;
+      gap: clamp(36px, 7vw, 100px);
+    }
+    .not-found-copy { max-width: 620px; }
+    .not-found-copy h1 {
+      margin-top: 22px;
+      font-size: clamp(48px, 6vw, 78px);
+      line-height: .98;
+      letter-spacing: -.068em;
+    }
+    .not-found-copy h1 em {
+      color: transparent;
+      background: linear-gradient(92deg, #34b4d7 2%, #1685d9 56%, #4d98df 100%);
+      background-clip: text;
+      -webkit-background-clip: text;
+    }
+    .not-found-copy > p:not(.eyebrow) {
+      max-width: 480px;
+      margin-top: 24px;
+      color: var(--muted-soft);
+      font-size: 17px;
+      line-height: 1.7;
+    }
+    .not-found-actions {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 24px;
+      margin-top: 32px;
+    }
+    .not-found-visual {
+      min-height: 420px;
+      display: grid;
+      place-items: center;
+      position: relative;
+    }
+    .not-found-sheet {
+      width: min(320px, 82%);
+      aspect-ratio: .76;
+      display: grid;
+      place-items: center;
+      position: relative;
+      border: 1px solid rgba(120,145,166,.2);
+      border-radius: 12px;
+      background-color: #fff;
+      background-image:
+        linear-gradient(rgba(79,132,171,.11) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(79,132,171,.11) 1px, transparent 1px);
+      background-size: 22px 22px;
+      box-shadow: 0 30px 70px rgba(0,0,0,.2), 0 8px 22px rgba(0,0,0,.1);
+      transform: rotate(3deg);
+    }
+    .not-found-sheet span {
+      color: transparent;
+      background: linear-gradient(135deg, #34b4d7, #0879d8 65%, #0754b9);
+      background-clip: text;
+      -webkit-background-clip: text;
+      font-size: clamp(96px, 14vw, 150px);
+      font-weight: 700;
+      letter-spacing: -.09em;
+      line-height: 1;
+    }
+    .not-found-note {
+      position: absolute;
+      right: 0;
+      bottom: 42px;
+      padding: 14px 18px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: var(--card-bg);
+      color: var(--ink);
+      box-shadow: var(--glass-shadow);
+      font-size: 12px;
+      font-weight: 600;
+    }
+    @media (max-width: 760px) {
+      .not-found-page {
+        width: min(calc(100% - 32px), 540px);
+        min-height: auto;
+        padding: 64px 0 56px;
+        grid-template-columns: 1fr;
+        gap: 24px;
+      }
+      .not-found-copy { text-align: center; margin-inline: auto; }
+      .not-found-copy .eyebrow,
+      .not-found-actions { justify-content: center; }
+      .not-found-copy > p:not(.eyebrow) { margin-inline: auto; }
+      .not-found-visual { min-height: 300px; }
+      .not-found-sheet { width: min(230px, 68%); }
+      .not-found-note { right: 4%; bottom: 18px; }
+    }
+    @media (max-width: 420px) {
+      .site-header { padding-inline: 16px; }
+      .not-found-page { padding-top: 48px; }
+      .not-found-actions { flex-direction: column; gap: 18px; }
+      .not-found-visual { min-height: 260px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="./index.html" aria-label="uWrite Startseite">
+      <img src="./icons/logo-mark.png" alt="" width="28" height="33">
+      <span>uWrite</span>
+    </a>
+    <a class="button button-small" href="./app/">App öffnen
+      <svg class="icon-external" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5h5v5M19 5l-9 9M12 5H5v14h14v-7"/></svg>
+    </a>
+  </header>
+  <main class="not-found-page">
+    <section class="not-found-copy" aria-labelledby="not-found-title">
+      <p class="eyebrow"><span></span> Fehler 404</p>
+      <h1 id="not-found-title">Hier ist nichts<br><em>geschrieben.</em></h1>
+      <p>Diese Seite wurde nicht gefunden. Vielleicht ist der Link veraltet oder die Adresse vertippt.</p>
+      <div class="not-found-actions">
+        <a class="button button-primary" href="./index.html">Zur Startseite
+          <svg class="icon-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M14 7l5 5-5 5"/></svg>
+        </a>
+        <a class="text-link" href="./app/">uWrite öffnen</a>
+      </div>
+    </section>
+    <div class="not-found-visual" aria-hidden="true">
+      <div class="not-found-sheet"><span>404</span></div>
+      <div class="not-found-note">Diese Seite fehlt noch.</div>
+    </div>
+  </main>
+</body>
+</html>

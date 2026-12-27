@@ -1,0 +1,2032 @@
+<!DOCTYPE html>
+<html lang="de" data-theme="auto">
+<head>
+<meta charset="UTF-8">
+<!--
+Source - https://stackoverflow.com/a/66012902
+Posted by PeteLe
+Retrieved 2026-07-13, License - CC BY-SA 4.0
+-->
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>uWrite</title>
+
+<!-- PWA: installable app metadata -->
+<link rel="manifest" href="../manifest.json">
+<meta name="theme-color" content="#EAF3F8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#171E27" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<script>
+  (function () {
+    try {
+      var theme = localStorage.getItem('mw-theme') || 'auto';
+      var resolved = theme === 'dark' ||
+        (theme === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches)
+        ? 'dark' : 'light';
+      document.documentElement.dataset.theme = theme;
+      var color = resolved === 'dark' ? '#171E27' : '#EAF3F8';
+      document.querySelectorAll('meta[name="theme-color"]').forEach(function (meta) {
+        meta.removeAttribute('media');
+        meta.setAttribute('content', color);
+      });
+      var appleStatus = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
+      if (appleStatus) appleStatus.setAttribute('content', resolved === 'dark' ? 'black' : 'default');
+    } catch (_) {}
+  })();
+</script>
+<script>
+  (function () {
+    var hint = document.cookie.split(';').map(function (value) { return value.trim(); })
+      .find(function (value) { return value.indexOf('uwrite-admin-hint=') === 0; });
+    if (hint && hint.endsWith('%3Aadmin')) {
+      document.documentElement.dataset.adminHint = 'true';
+    }
+  })();
+</script>
+
+<!-- iOS home screen support -->
+<!-- apple-mobile-web-app-capable MUST come before startup-image tags so
+     iOS Safari registers this as a PWA and processes the splash links. -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="uWrite">
+<script>
+  if (!navigator.onLine) document.documentElement.classList.add('offline');
+  if (navigator.standalone === true ||
+      window.matchMedia('(display-mode: standalone)').matches ||
+      window.matchMedia('(display-mode: fullscreen)').matches) {
+    document.documentElement.classList.add('pwa-standalone');
+  }
+</script>
+<link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
+<!-- iOS PWA startup images â€“ light & dark, one pair per device/orientation.
+     Safari picks the matching href automatically via prefers-color-scheme. -->
+<link rel="apple-touch-startup-image" media="screen and (device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/icons/splash_screens/iPhone_16__iPhone_15_Pro__iPhone_15__iPhone_14_Pro_portrait.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 414px) and (device-height: 736px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/icons/splash_screens/iPhone_8_Plus__iPhone_7_Plus__iPhone_6s_Plus__iPhone_6_Plus_portrait.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 810px) and (device-height: 1080px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="/icons/splash_screens/10.2__iPad_portrait.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 810px) and (device-height: 1080px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)" href="/icons/splash_screens/10.2__iPad_landscape.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 420px) and (device-height: 912px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/icons/splash_screens/iPhone_Air_portrait.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 756px) and (device-height: 1158px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="/icons/splash_screens/8.3__iPad_Mini_A20_portrait.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 414px) and (device-height: 736px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)" href="/icons/splash_screens/iPhone_8_Plus__iPhone_7_Plus__iPhone_6s_Plus__iPhone_6_Plus_landscape.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)" href="/icons/splash_screens/iPhone_16__iPhone_15_Pro__iPhone_15__iPhone_14_Pro_landscape.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/icons/splash_screens/iPhone_14_Plus__iPhone_13_Pro_Max__iPhone_12_Pro_Max_portrait.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 1024px) and (device-height: 1366px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)" href="/icons/splash_screens/12.9__iPad_Pro_landscape.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 320px) and (device-height: 568px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="/icons/splash_screens/4__iPhone_SE__iPod_touch_5th_generation_and_later_portrait.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 756px) and (device-height: 1158px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)" href="/icons/splash_screens/8.3__iPad_Mini_A20_landscape.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 1024px) and (device-height: 1366px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="/icons/splash_screens/12.9__iPad_Pro_portrait.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)" href="/icons/splash_screens/iPhone_11__iPhone_XR_landscape.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 890px) and (device-height: 626px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/icons/splash_screens/iPhone_Duo_(Open)_portrait.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 1032px) and (device-height: 1376px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="/icons/splash_screens/13__iPad_Pro_M4_portrait.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)" href="/icons/splash_screens/iPhone_8__iPhone_7__iPhone_6s__iPhone_6__4.7__iPhone_SE_landscape.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)" href="/icons/splash_screens/iPhone_16_Plus__iPhone_15_Pro_Max__iPhone_15_Plus__iPhone_14_Pro_Max_landscape.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 744px) and (device-height: 1133px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)" href="/icons/splash_screens/8.3__iPad_Mini_A17_landscape.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 834px) and (device-height: 1210px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="/icons/splash_screens/11__iPad_Pro_M4_portrait.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 466px) and (device-height: 678px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/icons/splash_screens/iPhone_Duo_(Closed)_portrait.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 744px) and (device-height: 1133px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="/icons/splash_screens/8.3__iPad_Mini_A17_portrait.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 1032px) and (device-height: 1376px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)" href="/icons/splash_screens/13__iPad_Pro_M4_landscape.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/icons/splash_screens/iPhone_17e__iPhone_16e__iPhone_14__iPhone_13_Pro__iPhone_13__iPhone_12_Pro__iPhone_12_portrait.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)" href="/icons/splash_screens/iPhone_14_Plus__iPhone_13_Pro_Max__iPhone_12_Pro_Max_landscape.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 834px) and (device-height: 1210px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)" href="/icons/splash_screens/11__iPad_Pro_M4_landscape.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)" href="/icons/splash_screens/iPhone_13_mini__iPhone_12_mini__iPhone_11_Pro__iPhone_XS__iPhone_X_landscape.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 890px) and (device-height: 626px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)" href="/icons/splash_screens/iPhone_Duo_(Open)_landscape.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 820px) and (device-height: 1180px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="/icons/splash_screens/10.9__iPad_Air_portrait.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 420px) and (device-height: 912px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)" href="/icons/splash_screens/iPhone_Air_landscape.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 820px) and (device-height: 1180px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)" href="/icons/splash_screens/10.9__iPad_Air_landscape.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 320px) and (device-height: 568px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)" href="/icons/splash_screens/4__iPhone_SE__iPod_touch_5th_generation_and_later_landscape.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/icons/splash_screens/iPhone_18_Pro__iPhone_17_Pro__iPhone_17__iPhone_16_Pro_portrait.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/icons/splash_screens/iPhone_11_Pro_Max__iPhone_XS_Max_portrait.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 466px) and (device-height: 678px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)" href="/icons/splash_screens/iPhone_Duo_(Closed)_landscape.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/icons/splash_screens/iPhone_13_mini__iPhone_12_mini__iPhone_11_Pro__iPhone_XS__iPhone_X_portrait.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)" href="/icons/splash_screens/iPhone_18_Pro__iPhone_17_Pro__iPhone_17__iPhone_16_Pro_landscape.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 834px) and (device-height: 1194px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)" href="/icons/splash_screens/11__iPad_Pro__10.5__iPad_Pro_landscape.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)" href="/icons/splash_screens/iPhone_18_Pro_Max__iPhone_17_Pro_Max__iPhone_16_Pro_Max_landscape.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 834px) and (device-height: 1194px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="/icons/splash_screens/11__iPad_Pro__10.5__iPad_Pro_portrait.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/icons/splash_screens/iPhone_18_Pro_Max__iPhone_17_Pro_Max__iPhone_16_Pro_Max_portrait.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="/icons/splash_screens/iPhone_11__iPhone_XR_portrait.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 834px) and (device-height: 1112px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="/icons/splash_screens/10.5__iPad_Air_portrait.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 834px) and (device-height: 1112px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)" href="/icons/splash_screens/10.5__iPad_Air_landscape.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/icons/splash_screens/iPhone_16_Plus__iPhone_15_Pro_Max__iPhone_15_Plus__iPhone_14_Pro_Max_portrait.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="/icons/splash_screens/iPhone_8__iPhone_7__iPhone_6s__iPhone_6__4.7__iPhone_SE_portrait.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)" href="/icons/splash_screens/iPhone_17e__iPhone_16e__iPhone_14__iPhone_13_Pro__iPhone_13__iPhone_12_Pro__iPhone_12_landscape.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 768px) and (device-height: 1024px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)" href="/icons/splash_screens/9.7__iPad_Pro__7.9__iPad_Mini__9.7__iPad_Air__9.7__iPad_landscape.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)" href="/icons/splash_screens/iPhone_11_Pro_Max__iPhone_XS_Max_landscape.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 768px) and (device-height: 1024px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="/icons/splash_screens/9.7__iPad_Pro__7.9__iPad_Mini__9.7__iPad_Air__9.7__iPad_portrait.png">
+
+<link rel="icon" type="image/png" href="/icons/favicon-96x96.png" sizes="96x96" />
+<link rel="icon" type="image/svg+xml" href="/icons/favicon.svg" />
+<link rel="shortcut icon" href="/icons/favicon.ico" />
+<meta name="apple-mobile-web-app-title" content="uWrite" />
+
+<!-- Capture beforeinstallprompt as early as possible (it fires once, early
+     in the page lifecycle). Stored globally so the install-modal IIFE can
+     read it regardless of when it runs. -->
+
+
+<!-- ================================================================= -->
+<!-- SOCIAL MEDIA & SEO META TAGS -->
+<!-- ================================================================= -->
+<meta property="og:site_name" content="uWrite">
+<meta property="og:title" content="uWrite">
+<meta name="description" content="uWrite verwandelt deinen Text in deine persÃ¶nliche Handschrift. Du scannst deine Buchstaben einmalig ein. Text zu Handschrift Keine Anmeldung unbegrenzt kostenlos">
+
+     
+<!-- Critical CSS is inlined first so the correct background/theme paints
+     immediately, before any network request finishes. Fonts and the
+     (large) third-party scripts below are non-blocking (preconnect +
+     defer), so the UI appears in well under a second instead of staying
+     blank/black while they download. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://www.gstatic.com">
+<link rel="preconnect" href="https://unpkg.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<!-- Lucide and Firebase are loaded on demand by the application module. -->
+<link rel="stylesheet" href="../css/style.css">
+<link rel="stylesheet" href="../css/ux-restoration.css">
+<link rel="stylesheet" href="../css/umate.css">
+<link rel="stylesheet" href="../css/app-updates.css">
+</head>
+<body>
+</div>
+<div id="shell" class="compose-mode">
+
+<!-- HEADER -->
+<header id="app-header">
+  <div class="logo">
+    <img class="logo-mark" src="../icons/logo-mark.png" alt="" width="20" height="24">
+    <span class="logo-word">uWrite</span>
+  </div>
+  <div class="vsep"></div>
+  <nav class="htabs" role="tablist" aria-label="Arbeitsbereiche">
+    <button class="htab" id="tab-rec" type="button" role="tab" aria-selected="false" aria-controls="panel-left" tabindex="-1" aria-label="Einrichten">
+      <i data-lucide="pen-tool" style="width:12px;height:12px;margin-bottom:1px"></i>
+      <span class="htab-label">Einrichten</span>
+      <span class="htab-sub">Zeichen aufnehmen</span>
+    </button>
+    <button class="htab on" id="tab-doc" type="button" role="tab" aria-selected="true" aria-controls="main" tabindex="0" aria-label="Dokument">
+      <i data-lucide="file-text" style="width:12px;height:12px;margin-bottom:1px"></i>
+      <span class="htab-label">Dokument</span>
+      <span class="htab-sub">Handschrift rendern</span>
+    </button>
+    <button class="htab account-admin-tab" id="acct-admin-launcher" type="button" role="tab" aria-selected="false" aria-controls="acct-admin-dashboard" tabindex="-1" aria-label="Admin Ã¶ffnen" title="Admin" aria-expanded="false" hidden>
+      <i data-lucide="shield-check" aria-hidden="true"></i>
+      <span class="htab-label">Admin</span>
+      <span id="acct-admin-support-unread-badge" class="account-admin-unread-badge" role="status" aria-live="polite" hidden></span>
+      <span class="htab-sub">Verwaltung</span>
+    </button>
+    <script>
+      if (document.documentElement.dataset.adminHint === 'true') {
+        document.getElementById('acct-admin-launcher').hidden = false;
+      }
+    </script>
+    <span class="htab-indicator" aria-hidden="true"></span>
+  </nav>
+  <button class="hbtn schnellscan-btn" id="schnellscan-btn" onclick="openExpress()" title="Schnellscan starten" style="display:none">
+    <i data-lucide="scan-line" style="width:14px;height:14px"></i>Schnellscan
+  </button>
+  <div class="hactions">
+    <div class="exp-wrap" id="exp-wrap">
+      <button class="hbtn pri" onclick="toggleExportMenu(event)" style="display:flex;align-items:center;gap:5px">
+        <i data-lucide="download" style="width:12px;height:12px"></i>
+        Export
+        <i data-lucide="chevron-down" style="width:11px;height:11px;opacity:0.75"></i>
+      </button>
+    </div>
+    <div id="sync-badge" class="sync-badge" aria-hidden="true"></div>
+    <!-- Auth button + dropdown -->
+    <div class="user-menu-wrap" id="user-menu-wrap">
+      <div class="auth-skeleton hbtn gn" id="auth-skeleton" aria-hidden="true">
+        <span class="auth-skeleton-avatar"></span>
+        <span class="auth-skeleton-name"></span>
+      </div>
+      <button class="hbtn gn" id="auth-btn" onclick="handleAuthBtn(event)" hidden>
+        <i data-lucide="user" style="width:13px;height:13px"></i>Anmelden
+      </button>
+    </div>
+    <button id="settings-toolbar-btn" class="hbtn" onclick="openSettings()" title="Einstellungen" style="padding:5px 8px;display:flex;align-items:center">
+      <i data-lucide="settings" style="width:13px;height:13px"></i>
+      <span id="settings-update-indicator" class="settings-update-indicator" role="img" aria-label="Update verfÃ¼gbar" hidden></span>
+      <span id="settings-support-indicator" class="settings-support-indicator" role="status" aria-live="polite" aria-atomic="true" aria-label="Neue Support-Nachrichten" hidden></span>
+    </button>
+    <details class="mobile-actions" id="mobile-actions">
+      <summary id="mobile-actions-trigger" class="hbtn" aria-label="Weitere Aktionen" title="Weitere Aktionen">
+        <i data-lucide="ellipsis" style="width:18px;height:18px"></i>
+      </summary>
+      <div class="mobile-actions-menu">
+        <button id="mobile-schnellscan-btn" class="mobile-action-item" onclick="document.getElementById('mobile-actions').open=false;openExpress()" style="display:none">
+          <i data-lucide="scan-line"></i>Schnellscan
+        </button>
+        <button id="mobile-export-btn" class="mobile-action-item" onclick="toggleExportMenu(event)">
+          <i data-lucide="download"></i>Exportieren
+        </button>
+        <button class="mobile-action-item" onclick="document.getElementById('mobile-actions').open=false;openSettings(true)">
+          <i data-lucide="user-round"></i>Konto verwalten
+        </button>
+        <button class="mobile-action-item" onclick="document.getElementById('mobile-actions').open=false;openSettings()">
+          <i data-lucide="settings"></i>Einstellungen
+          <span id="mobile-settings-update-indicator" class="settings-update-indicator" role="img" aria-label="Update verfÃ¼gbar" hidden></span>
+          <span id="mobile-settings-support-indicator" class="settings-support-indicator" role="status" aria-live="polite" aria-atomic="true" aria-label="Neue Support-Nachrichten" hidden></span>
+        </button>
+      </div>
+    </details>
+  </div>
+</header>
+
+<!-- BODY -->
+<div id="shell-body" class="right-panel-collapsed">
+
+<!-- LEFT PANEL (Einrichten) -->
+<aside id="panel-left">
+  <section class="setup-scan-card" aria-labelledby="setup-scan-title">
+    <div class="setup-scan-heading">
+      <span class="setup-scan-icon"><i data-lucide="scan-line" aria-hidden="true"></i></span>
+      <div>
+        <h2 id="setup-scan-title">Schnellscan</h2>
+        <p>Richte deine Zeichen Schritt fÃ¼r Schritt ein.</p>
+      </div>
+    </div>
+    <button class="setup-scan-button" type="button" onclick="openExpress()">
+      Schnellscan starten
+      <i data-lucide="arrow-right" aria-hidden="true"></i>
+    </button>
+  </section>
+
+  <div class="psec setup-capture-section">
+    <div class="plabel">Einzelnes Zeichen aufnehmen</div>
+    <p class="setup-single-help">WÃ¤hle rechts ein Zeichen oder nutze die Pfeile. Zeichne es und speichere eine Variante.</p>
+    <div class="rec-wrap">
+      <canvas id="rec-cv" width="500" height="380"></canvas>
+      <div class="rec-hint" id="rec-hint">Hier zeichnen</div>
+    </div>
+    <div class="guide-legend" role="group" aria-label="Schreibhilfen">
+      <span class="guide-cap" title="GroÃŸbuchstaben-Oberlinie">Oberlinie</span>
+      <span class="guide-xh" title="x-HÃ¶he fÃ¼r Kleinbuchstaben">x-HÃ¶he</span>
+      <span class="guide-bl">Grundlinie</span>
+      <span class="guide-desc">UnterlÃ¤nge</span>
+    </div>
+    <div class="brow setup-capture-actions">
+      <button class="btn btn-p setup-save-variant" type="button" onclick="saveStroke()">Variante speichern</button>
+      <button class="btn btn-o setup-clear-canvas" type="button" onclick="clearRec()" aria-label="ZeichenflÃ¤che leeren" title="ZeichenflÃ¤che leeren"><i data-lucide="x" aria-hidden="true"></i></button>
+    </div>
+  </div>
+
+  <div class="psec setup-active-char">
+    <div class="plabel">Aktives Zeichen</div>
+    <div class="brow setup-char-navigation" role="group" aria-label="Zeichen wechseln">
+      <button class="btn btn-o" type="button" onclick="prevChar()" aria-label="Vorheriges Zeichen" title="Vorheriges Zeichen"><i data-lucide="chevron-left" aria-hidden="true"></i></button>
+      <div id="cur-char-disp">A</div>
+      <button class="btn btn-o" type="button" onclick="nextChar()" aria-label="NÃ¤chstes Zeichen" title="NÃ¤chstes Zeichen"><i data-lucide="chevron-right" aria-hidden="true"></i></button>
+    </div>
+  </div>
+
+  <div class="psec">
+    <div class="plabel">Varianten <span id="var-count" style="opacity:.5"></span></div>
+    <div class="vtrow" id="vt-row"></div>
+    <div id="no-var" style="font-size:9.5px;color:var(--ui-border);text-align:center;padding:6px">Noch keine Varianten</div>
+  </div>
+  <input type="range" id="ps" min="1" max="8" step=".5" value="2.5" hidden aria-label="StrichstÃ¤rke beim Einscannen">
+</aside>
+
+<!-- MAIN -->
+<main id="main">
+  <div class="doc-toolbar" tabindex="-1">
+    <div class="toolbar-style-controls" role="group" aria-label="Schrift">
+      <button class="toolbar-setting-trigger toolbar-color-trigger" type="button" data-color-picker-trigger="ink-col" onclick="openColorPicker('ink-col',this)" aria-label="Schriftfarbe" aria-haspopup="dialog" aria-controls="global-color-picker" aria-expanded="false" title="Schriftfarbe">
+      </button>
+      <button class="toolbar-setting-trigger toolbar-pen" type="button" data-toolbar-trigger="pen" onclick="toggleToolbarPopover('pen')" aria-label="Stift" aria-haspopup="dialog" aria-controls="toolbar-adjust-panel" aria-expanded="false" title="Stift">
+        <svg data-pen-icon="ballpoint" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1.2-4.2L16 5a2.1 2.1 0 013 3L8.2 18.8zM14.5 6.5l3 3M9 20h11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+        <svg data-pen-icon="fountain" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M12 21l-5.5-8L9 4h6l2.5 9zM12 21v-7M12 14a1.6 1.6 0 100-3.2 1.6 1.6 0 000 3.2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+        <svg data-pen-icon="brush" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M20 4c-4 1.5-8 5.5-10 9l1.8 1.8c3.5-2 7.2-6.3 8.2-10.8zM10 13c-3 0-4 2-4.2 4-.2 1.4-1 2.3-2.3 2.8 1.8 1 6.8 1.2 8-2.2.5-1.5.3-2.8.3-2.8z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+      </button>
+      <button class="toolbar-setting-trigger" type="button" data-toolbar-trigger="sw-sl" onclick="toggleToolbarPopover('sw-sl')" aria-label="StrichstÃ¤rke" aria-haspopup="dialog" aria-controls="toolbar-adjust-panel" aria-expanded="false" title="StrichstÃ¤rke">
+        <svg class="toolbar-stroke-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round"><line data-stroke-preview="0" x1="4" y1="4" x2="20" y2="4" stroke-width="1.1"></line><line data-stroke-preview="1" x1="4" y1="12" x2="20" y2="12" stroke-width="1.5"></line><line data-stroke-preview="2" x1="4" y1="20" x2="20" y2="20" stroke-width="2.6"></line></svg>
+      </button>
+      <button class="toolbar-setting-trigger" type="button" data-toolbar-trigger="fs-sl" onclick="toggleToolbarPopover('fs-sl')" aria-label="SchriftgrÃ¶ÃŸe" aria-haspopup="dialog" aria-controls="toolbar-adjust-panel" aria-expanded="false" title="SchriftgrÃ¶ÃŸe">
+        <svg class="toolbar-size-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20 12 4l7 16M8 14h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+      </button>
+    </div>
+    <div class="toolbar-history-controls" role="group" aria-label="Textbearbeitung">
+      <button id="toolbar-text-undo" class="toolbar-action-btn" type="button" onclick="undoText()" aria-label="RÃ¼ckgÃ¤ngig" title="RÃ¼ckgÃ¤ngig (Strg+Z)" disabled><i data-lucide="undo-2" aria-hidden="true"></i></button>
+      <button id="toolbar-text-redo" class="toolbar-action-btn" type="button" onclick="redoText()" aria-label="Wiederholen" title="Wiederholen (Strg+Y)" disabled><i data-lucide="redo-2" aria-hidden="true"></i></button>
+    </div>
+    <div class="toolbar-page-settings" role="group" aria-label="Papier und Dokument">
+      <button class="toolbar-setting-trigger toolbar-paper-trigger" type="button" onclick="togglePaperPicker()" aria-label="Papierart und Papiereinstellungen" aria-haspopup="dialog" aria-controls="toolbar-paper-panel" aria-expanded="false" title="Papier">
+        <i data-lucide="book" aria-hidden="true"></i>
+      </button>
+      <button class="toolbar-setting-trigger toolbar-format-trigger" type="button" onclick="openFormatPicker()" aria-label="Papierformat Ã¤ndern" aria-haspopup="dialog" aria-controls="toolbar-format-panel" aria-expanded="false" title="Papierformat Ã¤ndern">
+        <i data-lucide="scaling" aria-hidden="true"></i>
+      </button>
+      <button class="toolbar-setting-trigger toolbar-document-trigger" type="button" onclick="toggleDocumentSettings()" aria-label="Dokumenteinstellungen" aria-haspopup="dialog" aria-controls="toolbar-document-panel" aria-expanded="false" title="Dokumenteinstellungen">
+        <i data-lucide="sliders-horizontal" aria-hidden="true"></i>
+      </button>
+    </div>
+    <button class="tbtn tbtn-destructive" onclick="requestClearDoc()" title="Seiten leeren" aria-label="Seiten leeren"><i data-lucide="trash-2" aria-hidden="true"></i></button>
+    <div class="page-nav" role="group" aria-label="Seitennavigation">
+      <button class="page-nav-btn" onclick="goPage(-1)" title="Vorherige Seite" aria-label="Vorherige Seite"><i data-lucide="chevron-left" aria-hidden="true"></i></button>
+      <span class="page-nav-lbl" id="page-lbl" aria-live="polite" aria-label="Seite 1 von 1">1 / 1</span>
+      <button class="page-nav-btn" onclick="goPage(+1)" title="NÃ¤chste Seite" aria-label="NÃ¤chste Seite"><i data-lucide="chevron-right" aria-hidden="true"></i></button>
+    </div>
+  </div>
+
+  <div class="doc-scroll" id="doc-scroll"><div id="doc-inner"></div></div>
+
+  <div class="text-bar" id="text-bar">
+    <button class="text-editor-action text-editor-ai-action" id="text-analysis-button" type="button" onclick="openUMateTextAnalysis()" title="Text analysieren" aria-label="Text analysieren">
+      <i data-lucide="gauge" aria-hidden="true"></i>
+      <span id="text-analysis-score" hidden></span>
+    </button>
+    <textarea id="txt" aria-label="Text fÃ¼r die Handschrift eingeben" placeholder="Text hier einfÃ¼gen, um in Handschrift umzuwandeln..." oninput="schedTextRender()" onblur="flushTextRender()"></textarea>
+    <div class="text-editor-actions">
+      <button class="text-editor-action" id="text-editor-fullscreen" type="button" onclick="toggleTextFullscreen()" title="Texteditor vergrÃ¶ÃŸern" aria-label="Texteditor vergrÃ¶ÃŸern" aria-controls="txt" aria-expanded="false"><i data-lucide="maximize-2"></i></button>
+      <button class="text-editor-action" id="text-editor-close" type="button" onclick="toggleTextFullscreen(false)" title="Vollbild schlieÃŸen" aria-label="Vollbild schlieÃŸen" aria-controls="txt" hidden><i data-lucide="minimize-2"></i></button>
+    </div>
+    <div id="umate-text-tool-dialog" class="umate-text-tool-dialog" role="dialog" aria-labelledby="umate-text-tool-title" hidden>
+      <div class="umate-text-tool-card">
+        <header class="umate-text-tool-head">
+          <div class="umate-text-tool-brand">
+            <img src="../icons/umate_logo.png" alt="">
+            <strong id="umate-text-tool-title">uMate Humanizer</strong>
+            <span class="umate-text-beta-badge">Beta</span>
+          </div>
+          <div class="umate-text-tool-head-actions">
+            <button id="umate-text-tool-close" class="umate-text-tool-close" type="button" aria-label="SchlieÃŸen" title="SchlieÃŸen"><i data-lucide="x" aria-hidden="true"></i></button>
+          </div>
+        </header>
+        <div id="umate-text-tool-loading" class="umate-text-tool-loading" role="status" hidden>
+          <div id="umate-text-analysis-skeleton" class="umate-text-analysis-skeleton">
+            <div class="umate-text-skeleton-head">
+              <span class="umate-text-skeleton-circle"></span>
+              <span class="umate-text-skeleton-lines">
+                <span></span>
+                <span></span>
+              </span>
+            </div>
+            <span class="umate-text-skeleton-line"></span>
+            <span class="umate-text-skeleton-line is-short"></span>
+            <div class="umate-text-skeleton-chips">
+              <span></span>
+              <span></span>
+              <span></span>
+            </div>
+          </div>
+          <div id="umate-text-humanize-skeleton" class="umate-text-humanize-skeleton" hidden>
+            <div class="umate-text-diff-skeleton-toolbar">
+              <span></span>
+              <span></span>
+            </div>
+            <div class="umate-text-skeleton-head">
+              <span class="umate-text-skeleton-circle"></span>
+              <span class="umate-text-skeleton-lines">
+                <span></span>
+                <span></span>
+              </span>
+            </div>
+            <div class="umate-text-diff-skeleton-editor">
+              <span></span>
+              <span></span>
+              <span></span>
+              <span></span>
+            </div>
+            <div class="umate-text-diff-skeleton-actions">
+              <span></span>
+              <span></span>
+            </div>
+          </div>
+          <span id="umate-text-skeleton-status" class="umate-text-skeleton-status">uMate arbeitetâ€¦</span>
+        </div>
+        <div id="umate-text-tool-access" class="umate-text-tool-access" hidden>
+          <span class="umate-text-placeholder-icon"><i data-lucide="wand-sparkles" aria-hidden="true"></i></span>
+          <strong id="umate-text-access-title">Texte natÃ¼rlich umschreiben</strong>
+          <p id="umate-text-access-description">uMate hilft dir, deinen Text verstÃ¤ndlicher und natÃ¼rlicher zu formulieren. Vergleiche die Ã„nderungen, bevor du sie Ã¼bernimmst.</p>
+          <p id="umate-text-access-requirement" role="status"></p>
+          <button id="umate-text-access-login" class="umate-text-humanize-trigger" type="button">Anmelden / Registrieren</button>
+        </div>
+        <div id="umate-text-analysis-placeholder" class="umate-text-analysis-placeholder" hidden>
+          <span class="umate-text-placeholder-icon"><i data-lucide="gauge" aria-hidden="true"></i></span>
+          <strong id="umate-text-analysis-placeholder-title">Noch keine Analyse</strong>
+          <p id="umate-text-analysis-placeholder-description">Gib mindestens 80 WÃ¶rter ein, um Text zu analysieren oder umzuschreiben.</p>
+          <p>FÃ¼r die Wiederaufnahme werden Text und Ergebnis auf diesem GerÃ¤t und vorÃ¼bergehend im Backend gespeichert; Backend-Ergebnisse bleiben bis zu 24 Stunden verfÃ¼gbar.</p>
+        </div>
+        <div id="umate-text-analysis-view" class="umate-text-tool-view" hidden>
+          <div class="umate-text-score-row">
+            <div id="umate-text-score-gauge" class="umate-text-score-gauge" aria-label="KI-Muster prÃ¼fen"><strong id="umate-text-score-value">â€”</strong><span>/100</span></div>
+            <div>
+              <strong id="umate-text-score-label"></strong>
+              <p id="umate-text-score-summary"></p>
+              <p id="umate-text-score-disclaimer"></p>
+            </div>
+          </div>
+          <div id="umate-text-suggestions" class="umate-text-suggestions"></div>
+        </div>
+        <div id="umate-text-humanize-view" class="umate-text-tool-view" hidden>
+          <div class="umate-text-diff-toolbar">
+            <div>
+              <strong id="umate-text-diff-title">Vorher â†’ Nachher</strong>
+              <span><i class="umate-text-diff-removed-mark"></i> <span id="umate-text-diff-removed-label">Entfernt</span> <i class="umate-text-diff-added-mark"></i> <span id="umate-text-diff-added-label">Neu</span> <i class="umate-text-diff-common-mark"></i> <span id="umate-text-diff-unchanged-label">UnverÃ¤ndert</span></span>
+            </div>
+            <div class="umate-text-diff-toolbar-actions">
+              <button id="umate-text-diff-maximize" class="umate-text-diff-maximize" type="button" aria-label="Diff-Editor maximieren" title="Diff-Editor maximieren"><i data-lucide="maximize-2" aria-hidden="true"></i></button>
+            </div>
+          </div>
+          <div class="umate-text-humanize-result-row">
+            <div id="umate-text-humanize-score-gauge" class="umate-text-score-gauge" aria-label="KI-Muster in der neuen Fassung"><strong id="umate-text-humanize-score-value">â€”</strong><span>/100</span></div>
+            <div>
+              <strong id="umate-text-humanize-score-label">KI-Muster in der neuen Fassung</strong>
+              <div id="umate-text-humanize-changes" class="umate-text-humanize-changes"></div>
+            </div>
+          </div>
+          <div id="umate-text-diff-editor" class="umate-text-diff-editor" role="region" aria-label="Diff-Vorschau: rot durchgestrichen bedeutet entfernt, grÃ¼n bedeutet neu, grau bedeutet unverÃ¤ndert" tabindex="0"></div>
+          <div class="umate-text-tool-actions">
+            <button id="umate-text-humanize-discard" class="umate-text-humanize-trigger" type="button"><i data-lucide="x" aria-hidden="true"></i><span id="umate-text-humanize-discard-label">Verwerfen</span></button>
+            <button id="umate-text-humanize-adopt" class="umate-text-humanize-trigger" type="button"><i data-lucide="check" aria-hidden="true"></i><span id="umate-text-humanize-adopt-label">Ãœbernehmen</span></button>
+          </div>
+        </div>
+        <p id="umate-text-tool-error" class="umate-text-tool-error" role="alert" hidden></p>
+        <footer id="umate-text-tool-footer" class="umate-text-tool-footer">
+          <button id="umate-text-analyze-trigger" class="umate-text-humanize-trigger" type="button" onclick="analyzeUMateText()"><i data-lucide="gauge" aria-hidden="true"></i><span id="umate-text-analyze-label">Analysieren</span></button>
+          <button id="umate-text-humanize-trigger" class="umate-text-humanize-trigger" type="button" onclick="humanizeUMateText()" aria-label="NatÃ¼rlich umschreiben" title="NatÃ¼rlich umschreiben"><i data-lucide="wand-sparkles" aria-hidden="true"></i><span id="umate-text-humanize-label">NatÃ¼rlich umschreiben</span></button>
+        </footer>
+      </div>
+    </div>
+  </div>
+</main>
+
+<div id="umate-text-diff-fullscreen" class="umate-text-diff-fullscreen" role="dialog" aria-label="Vorher-Nachher-Diff" hidden>
+  <div class="umate-text-diff-fullscreen-head">
+    <strong id="umate-text-diff-fullscreen-title">Vorher â†’ Nachher</strong>
+    <button id="umate-text-diff-fullscreen-close" class="umate-text-diff-maximize" type="button" aria-label="Diff-Editor verkleinern" title="Diff-Editor verkleinern"><i data-lucide="minimize-2" aria-hidden="true"></i></button>
+  </div>
+  <div id="umate-text-diff-fullscreen-editor" class="umate-text-diff-editor" role="region" aria-label="Diff-Vorschau im Vollbild" tabindex="0"></div>
+</div>
+
+<div id="toolbar-adjust-panel" class="toolbar-adjust-panel" role="dialog" aria-labelledby="toolbar-adjust-title" hidden>
+  <div class="toolbar-adjust-heading">
+    <span id="toolbar-adjust-title">Schriftfarbe</span>
+    <output id="toolbar-adjust-value">#000000</output>
+    <button class="toolbar-adjust-reset" type="button" onclick="resetToolbarSetting()" aria-label="ZurÃ¼cksetzen" title="ZurÃ¼cksetzen"><i data-lucide="rotate-ccw" aria-hidden="true"></i></button>
+  </div>
+  <div id="toolbar-stroke-control" class="toolbar-adjust-range" hidden>
+    <div class="toolbar-stroke-pen">FÃ¼r alle Stifte</div>
+    <div class="stroke-preset-row" role="group" aria-label="StrichstÃ¤rken-Presets">
+      <button class="stroke-preset" type="button" data-stroke-preset="0" aria-label="StrichstÃ¤rke Preset 1"><svg viewBox="0 0 32 12" aria-hidden="true"><line x1="3" y1="6" x2="29" y2="6" stroke="currentColor" stroke-width="1" stroke-linecap="round"/></svg></button>
+      <button class="stroke-preset" type="button" data-stroke-preset="1" aria-label="StrichstÃ¤rke Preset 2"><svg viewBox="0 0 32 12" aria-hidden="true"><line x1="3" y1="6" x2="29" y2="6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+      <button class="stroke-preset" type="button" data-stroke-preset="2" aria-label="StrichstÃ¤rke Preset 3"><svg viewBox="0 0 32 12" aria-hidden="true"><line x1="3" y1="6" x2="29" y2="6" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></button>
+    </div>
+    <div class="toolbar-stepper">
+      <button class="glass-step-button" type="button" data-slider-minus="toolbar-sw-sl" aria-label="StrichstÃ¤rke verringern">âˆ’</button>
+      <input id="toolbar-sw-sl" type="range" min="0.1" max="2" step="0.05" value="0.35" data-toolbar-setting="sw-sl" aria-label="StrichstÃ¤rke">
+      <button class="glass-step-button" type="button" data-slider-plus="toolbar-sw-sl" aria-label="StrichstÃ¤rke erhÃ¶hen">+</button>
+    </div>
+  </div>
+  <div id="toolbar-pen-control" class="toolbar-adjust-range" hidden>
+    <div id="toolbar-pen-tabs" class="pen-tabs" role="tablist" aria-label="Stift">
+      <button id="pen-tab-ballpoint" class="pen-tab" type="button" role="tab" data-pen-button="ballpoint" aria-controls="toolbar-pen-settings" aria-selected="true" onclick="selectPen('ballpoint')">Kugelschreiber</button>
+      <button id="pen-tab-fountain" class="pen-tab" type="button" role="tab" data-pen-button="fountain" aria-controls="toolbar-pen-settings" aria-selected="false" tabindex="-1" onclick="selectPen('fountain')">FÃ¼ller</button>
+      <button id="pen-tab-brush" class="pen-tab" type="button" role="tab" data-pen-button="brush" aria-controls="toolbar-pen-settings" aria-selected="false" tabindex="-1" onclick="selectPen('brush')">Pinselstift</button>
+    </div>
+    <div id="toolbar-pen-settings" role="tabpanel" aria-labelledby="pen-tab-ballpoint">
+      <div class="pen-setting" data-pen-setting="sharpness" hidden>
+        <span>SpitzenschÃ¤rfe</span><output></output>
+        <input type="range" min="0" max="100" step="5" value="50" aria-label="SpitzenschÃ¤rfe">
+      </div>
+      <div class="pen-setting" data-pen-setting="pressure" hidden>
+        <span>Druckempfindlichkeit</span><output></output>
+        <input type="range" min="0" max="100" step="5" value="50" aria-label="Druckempfindlichkeit">
+      </div>
+      <div class="pen-setting" data-pen-setting="stabilization">
+        <span>Strichstabilisierung</span><output></output>
+        <input type="range" min="0" max="100" step="5" value="35" aria-label="Strichstabilisierung">
+      </div>
+    </div>
+  </div>
+  <div id="toolbar-size-control" class="toolbar-adjust-range" hidden>
+    <div class="toolbar-stepper">
+      <button class="glass-step-button" type="button" data-slider-minus="toolbar-fs-sl" aria-label="SchriftgrÃ¶ÃŸe verkleinern">âˆ’</button>
+      <input id="toolbar-fs-sl" type="range" min="12" max="32" step="2" value="32" data-toolbar-setting="fs-sl" aria-label="SchriftgrÃ¶ÃŸe">
+      <button class="glass-step-button" type="button" data-slider-plus="toolbar-fs-sl" aria-label="SchriftgrÃ¶ÃŸe vergrÃ¶ÃŸern">+</button>
+    </div>
+  </div>
+</div>
+
+<div id="toolbar-paper-panel" class="toolbar-paper-panel" role="dialog" aria-label="Papierart und Papiereinstellungen" hidden>
+  <div class="toolbar-paper-heading">Papier</div>
+  <div class="psec" id="psec-page">
+    <div class="toolbar-paper-section-label">Vorlage</div>
+    <div class="paper-choice-grid" role="group" aria-label="Papierart">
+      <button class="paper-choice" data-lin="gn-lined" aria-pressed="true" onclick="setLin('gn-lined')"><span class="paper-preview paper-preview-lined"></span><span>Liniert</span></button>
+      <button class="paper-choice" data-lin="grid" aria-pressed="false" onclick="setLin('grid')"><span class="paper-preview paper-preview-grid"></span><span>Kariert</span></button>
+      <button class="paper-choice" data-lin="dot" aria-pressed="false" onclick="setLin('dot')"><span class="paper-preview paper-preview-dot"></span><span>Punkte</span></button>
+      <button class="paper-choice" data-lin="blank" aria-pressed="false" onclick="setLin('blank')"><span class="paper-preview paper-preview-blank"></span><span>Leer</span></button>
+    </div>
+    <div class="toolbar-paper-section-label">Optionen</div>
+    <div class="setting-row">
+      <span id="auto-paper-template-label">Vorlage automatisch nach Inhalt wÃ¤hlen</span>
+      <button type="button" class="switch-control" id="auto-paper-template" role="switch" aria-labelledby="auto-paper-template-label" aria-checked="false"></button>
+    </div>
+    <div id="red-margin-option" class="setting-row">
+      <span id="show-red-margin-label">Rote Linie am linken Rand</span>
+      <button type="button" class="switch-control" id="show-red-margin" role="switch" aria-labelledby="show-red-margin-label" aria-checked="true"></button>
+    </div>
+    <div class="page-col-label">Hintergrund</div>
+    <div class="pg-swatches" role="group" aria-label="Hintergrundfarbe">
+      <button class="pg-swatch on" id="pgc-white" data-hex="#FFFFFF" data-fg="#D0D2D3" title="GN WeiÃŸ" aria-label="GN WeiÃŸ" aria-pressed="true" style="background:#FFFFFF;box-shadow:0 1px 3px rgba(0,0,0,0.18)" onclick="setPageColor('#FFFFFF','#D0D2D3','pgc-white')"></button>
+      <button class="pg-swatch" id="pgc-yellow" data-hex="#F8F7E9" data-fg="#D0D2D3" title="GN Gelb" aria-label="GN Gelb" aria-pressed="false" style="background:#F8F7E9;box-shadow:0 1px 3px rgba(0,0,0,0.12)" onclick="setPageColor('#F8F7E9','#D0D2D3','pgc-yellow')"></button>
+      <button class="pg-swatch" id="pgc-black" data-hex="#333333" data-fg="#58595B" title="GN Schwarz" aria-label="GN Schwarz" aria-pressed="false" style="background:#333333;box-shadow:0 1px 3px rgba(0,0,0,0.35)" onclick="setPageColor('#333333','#58595B','pgc-black')"></button>
+    </div>
+    <div class="custom-col-row" id="custom-col-row" aria-label="Eigene Hintergrundfarben"></div>
+    <button class="custom-col-add" type="button" onclick="toggleCustomColPopup()" aria-haspopup="dialog" aria-controls="custom-col-popup" aria-expanded="false">
+      <i data-lucide="plus" aria-hidden="true"></i><span>Eigene Farbe</span>
+    </button>
+  </div>
+</div>
+
+<div id="custom-col-popup" class="custom-col-popup" role="dialog" aria-label="Eigene Papierfarbe" hidden>
+  <div class="custom-color-name-row">
+    <label for="custom-col-name">Name der eigenen Farbe</label>
+    <input type="text" id="custom-col-name" maxlength="32" placeholder="Name, z. B. Beige">
+  </div>
+  <div class="custom-color-fields">
+    <div class="custom-color-field">
+      <label for="custom-col-hex">Hintergrund</label>
+      <span class="custom-color-value">
+        <input type="hidden" id="custom-col-picker" value="#E8E0D0">
+        <button type="button" class="custom-color-trigger" data-color-picker-trigger="custom-col-picker" onclick="openColorPicker('custom-col-picker',this)" aria-label="Hintergrundfarbe auswÃ¤hlen" title="Hintergrundfarbe auswÃ¤hlen"></button>
+        <input type="text" id="custom-col-hex" data-color-hex-for="custom-col-picker" value="#E8E0D0" maxlength="7" spellcheck="false" autocomplete="off" aria-label="Hex-Code der Hintergrundfarbe">
+      </span>
+    </div>
+    <div class="custom-color-field">
+      <label for="custom-fg-hex">Vordergrund</label>
+      <span class="custom-color-value">
+        <input type="hidden" id="custom-fg-picker" value="#D0D2D3">
+        <button type="button" class="custom-color-trigger" data-color-picker-trigger="custom-fg-picker" onclick="openColorPicker('custom-fg-picker',this)" aria-label="Vordergrundfarbe auswÃ¤hlen" title="Vordergrundfarbe auswÃ¤hlen"></button>
+        <input type="text" id="custom-fg-hex" data-color-hex-for="custom-fg-picker" value="#D0D2D3" maxlength="7" spellcheck="false" autocomplete="off" aria-label="Hex-Code der Vordergrundfarbe">
+      </span>
+    </div>
+    <div class="custom-color-field custom-stripe-field">
+      <label for="custom-stripe-hex">Akzentfarbe</label>
+      <span class="custom-color-value">
+        <input type="hidden" id="custom-stripe-picker" value="#D23C3C">
+        <button type="button" class="custom-color-trigger" data-color-picker-trigger="custom-stripe-picker" onclick="openColorPicker('custom-stripe-picker',this)" aria-label="Akzentfarbe auswÃ¤hlen" title="Akzentfarbe auswÃ¤hlen"></button>
+        <input type="text" id="custom-stripe-hex" data-color-hex-for="custom-stripe-picker" value="#D23C3C" maxlength="7" spellcheck="false" autocomplete="off" aria-label="Hex-Code der Akzentfarbe">
+      </span>
+    </div>
+  </div>
+  <div class="custom-color-actions">
+    <button class="custom-color-cancel" type="button" onclick="toggleCustomColPopup(false)">Abbrechen</button>
+    <button class="custom-color-save" type="button" onclick="confirmCustomColor()">Farbe speichern</button>
+  </div>
+</div>
+
+<div id="toolbar-document-panel" class="toolbar-document-panel" role="dialog" aria-label="Dokumenteinstellungen" hidden>
+  <div class="global-color-tabs toolbar-document-tabs" role="tablist" aria-label="Dokumenteinstellungen">
+    <button class="global-color-tab" id="toolbar-document-tab-font" type="button" role="tab" data-document-view-tab="font" aria-controls="toolbar-document-view-font" aria-selected="true">Schrift</button>
+    <button class="global-color-tab" id="toolbar-document-tab-advanced" type="button" role="tab" data-document-view-tab="advanced" aria-controls="toolbar-document-view-advanced" aria-selected="false" tabindex="-1">Erweitert</button>
+  </div>
+  <div id="toolbar-document-controls">
+    <div class="global-color-view toolbar-document-view" id="toolbar-document-view-font" data-document-view-panel="font" role="tabpanel" aria-labelledby="toolbar-document-tab-font" tabindex="0"></div>
+    <div class="global-color-view toolbar-document-view" id="toolbar-document-view-advanced" data-document-view-panel="advanced" role="tabpanel" aria-labelledby="toolbar-document-tab-advanced" tabindex="0" hidden></div>
+  </div>
+</div>
+
+<div id="global-color-picker" class="global-color-picker" role="dialog" aria-label="Farbe auswÃ¤hlen" hidden>
+  <div class="global-color-tabs" role="tablist" aria-label="Farbauswahl">
+    <button class="global-color-tab" id="global-color-tab-field" type="button" role="tab" data-color-view-tab="field" aria-controls="global-color-view-field" aria-selected="true">FarbflÃ¤che</button>
+    <button class="global-color-tab" id="global-color-tab-standard" type="button" role="tab" data-color-view-tab="standard" aria-controls="global-color-view-standard" aria-selected="false" tabindex="-1">Standard</button>
+    <button class="global-color-tab" id="global-color-tab-recent" type="button" role="tab" data-color-view-tab="recent" aria-controls="global-color-view-recent" aria-selected="false" tabindex="-1">Zuletzt</button>
+  </div>
+  <div id="global-color-view-field" class="global-color-view" role="tabpanel" aria-labelledby="global-color-tab-field">
+    <div class="global-color-picker-controls">
+      <div id="global-color-hue-ring" class="global-color-hue-ring" role="slider" tabindex="0" aria-label="Farbtonring, Pfeiltasten Ã¤ndern den Farbton" aria-valuemin="0" aria-valuemax="359" aria-valuenow="0">
+        <span class="global-color-hue-cursor" aria-hidden="true"></span>
+      </div>
+      <div class="global-color-field-wrap">
+        <canvas id="global-color-field" class="global-color-field" role="slider" tabindex="0" aria-label="FarbsÃ¤ttigung und Helligkeit, Pfeiltasten Ã¤ndern die Farbe" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></canvas>
+        <span id="global-color-cursor" class="global-color-cursor" aria-hidden="true"></span>
+      </div>
+    </div>
+    <div class="global-color-picker-footer">
+      <input id="global-color-hex" type="text" maxlength="7" spellcheck="false" autocomplete="off" placeholder="#FFFFFF" aria-label="Hex-Farbcode eingeben">
+    </div>
+  </div>
+  <div id="global-color-view-standard" class="global-color-view" role="tabpanel" aria-labelledby="global-color-tab-standard" hidden>
+    <div id="global-color-standard-swatches" class="global-color-swatches"></div>
+  </div>
+  <div id="global-color-view-recent" class="global-color-view" role="tabpanel" aria-labelledby="global-color-tab-recent" hidden>
+    <div id="global-color-recent-swatches" class="global-color-swatches"></div>
+  </div>
+</div>
+
+<!-- RIGHT PANEL -->
+<aside id="panel-right" class="collapsed">
+  <div class="psec setup-inspector-section" id="psec-alphabet">
+    <div class="plabel"><i data-lucide="type"></i>Meine Schrift</div>
+    <div class="gprog"><div class="gprog-fill" id="prog-fill" style="width:0%"></div></div>
+    <div class="prog-lbl"><span id="prog-cnt">0</span> / <span id="prog-total">0</span> Zeichen</div>
+    <div class="cgrid" id="cgrid"></div>
+  </div>
+  <div class="pdivider"></div>
+  <div class="psec setup-inspector-section" id="psec-custom">
+    <div class="plabel"><i data-lucide="shapes"></i>Eigene Symbole</div>
+    <div class="cgrid" id="custom-grid" style="grid-template-columns:repeat(6,1fr)"></div>
+    <div id="no-custom" style="font-size:9.5px;color:var(--ink-soft);text-align:center;padding:6px 0">Noch keine eigenen Symbole</div>
+    <div class="custom-add-row">
+      <input id="custom-input" type="text" maxlength="4" placeholder="Symbol, z.B. â˜… â‚¬">
+      <button class="btn btn-p btn-sm" onclick="addCustomChar()" style="display:flex;align-items:center;gap:4px;white-space:nowrap"><i data-lucide="plus" style="width:11px;height:11px"></i>HinzufÃ¼gen</button>
+    </div>
+  </div>
+  <div class="pdivider"></div>
+  <div class="psec doc-inspector-section" data-document-settings-view="font">
+    <div class="setting-state-controls" hidden aria-hidden="true">
+      <input type="color" id="ink-col" value="#000000" oninput="schedRender();schedulePreviewSettingsSave()" onchange="flushPreviewSettingsSave()">
+      <input type="range" id="sw-sl" min="0.1" max="2" step="0.05" value="0.35" oninput="document.getElementById('sw-val').textContent=parseFloat(this.value).toFixed(2);schedRender()">
+      <span id="sw-val">0.35</span>
+      <input type="range" id="fs-sl" min="12" max="32" step="2" value="32" oninput="onFsChange(this.value)">
+      <span id="fs-val">32</span>
+    </div>
+    <div id="layout-extra" style="display:flex;flex-direction:column;gap:0">
+      <div class="srow">
+        <label class="slider-label"><span class="slider-label-name"><i data-lucide="shuffle" aria-hidden="true"></i>Unordentlich</span><span id="jit-val">1.0</span></label>
+        <div class="srow-track">
+          <input type="range" id="jit-sl" min="0" max="3" step=".1" value="1" oninput="onJitChange(this.value)">
+          <button class="slider-step" type="button" data-slider-minus="jit-sl" title="Unordentlichkeit verringern" aria-label="Unordentlichkeit verringern">âˆ’</button>
+          <button class="slider-step" type="button" data-slider-plus="jit-sl" title="Unordentlichkeit erhÃ¶hen" aria-label="Unordentlichkeit erhÃ¶hen">+</button>
+        </div>
+      </div>
+      <div class="srow">
+        <label class="slider-label"><span class="slider-label-name"><i data-lucide="arrow-left-right" aria-hidden="true"></i>Buchstabenabstand</span><span id="ls-val">0.70</span></label>
+        <div class="srow-track">
+          <input type="range" id="ls-sl" min=".5" max="1.5" step=".05" value="0.70" oninput="document.getElementById('ls-val').textContent=parseFloat(this.value).toFixed(2);schedRender()">
+          <button class="slider-step" type="button" data-slider-minus="ls-sl" title="Zeichenabstand verkleinern" aria-label="Zeichenabstand verkleinern">âˆ’</button>
+          <button class="slider-step" type="button" data-slider-plus="ls-sl" title="Zeichenabstand vergrÃ¶ÃŸern" aria-label="Zeichenabstand vergrÃ¶ÃŸern">+</button>
+        </div>
+      </div>
+      <div class="srow">
+        <label class="slider-label"><span class="slider-label-name"><i data-lucide="arrow-left-right" aria-hidden="true"></i>Wortabstand</span><span id="ws-val">2.0</span></label>
+        <div class="srow-track">
+          <input type="range" id="ws-sl" min=".5" max="3.0" step=".1" value="2.0" oninput="document.getElementById('ws-val').textContent=parseFloat(this.value).toFixed(1);schedRender()">
+          <button class="slider-step" type="button" data-slider-minus="ws-sl" title="Wortabstand verkleinern" aria-label="Wortabstand verkleinern">âˆ’</button>
+          <button class="slider-step" type="button" data-slider-plus="ws-sl" title="Wortabstand vergrÃ¶ÃŸern" aria-label="Wortabstand vergrÃ¶ÃŸern">+</button>
+        </div>
+      </div>
+      <div class="srow">
+        <label class="slider-label"><span class="slider-label-name"><i data-lucide="arrow-up-down" aria-hidden="true"></i>Zeilenabstand</span><span id="lh-val">1.6</span></label>
+        <div class="srow-track">
+          <input type="range" id="lh-sl" min="1.0" max="2.5" step=".05" value="1.6" oninput="onLineHeightChange(this.value)">
+          <button class="slider-step" type="button" data-slider-minus="lh-sl" title="Zeilenabstand verkleinern" aria-label="Zeilenabstand verkleinern">âˆ’</button>
+          <button class="slider-step" type="button" data-slider-plus="lh-sl" title="Zeilenabstand vergrÃ¶ÃŸern" aria-label="Zeilenabstand vergrÃ¶ÃŸern">+</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="pdivider"></div>
+  <div class="psec doc-inspector-section" id="psec-margins" data-document-settings-view="advanced">
+    <div id="margins-body" class="margins-body">
+    <div class="srow">
+      <label class="slider-label"><span class="slider-label-name"><i data-lucide="arrow-up" aria-hidden="true"></i>Oben</span><span id="marginT-val">66</span></label>
+      <div class="srow-track">
+        <input type="range" id="marginT-sl" min="0" max="220" step="2" value="66" oninput="_marginOverride=this.dataset.resetting!=='true';document.getElementById('marginT-val').textContent=this.value;schedRender();schedulePreviewSettingsSave()">
+        <button class="slider-step" type="button" data-slider-minus="marginT-sl" title="Oberen Rand verkleinern" aria-label="Oberen Rand verkleinern">âˆ’</button>
+        <button class="slider-step" type="button" data-slider-plus="marginT-sl" title="Oberen Rand vergrÃ¶ÃŸern" aria-label="Oberen Rand vergrÃ¶ÃŸern">+</button>
+      </div>
+    </div>
+    <div class="srow">
+      <label class="slider-label"><span class="slider-label-name"><i data-lucide="arrow-down" aria-hidden="true"></i>Unten</span><span id="marginB-val">60</span></label>
+      <div class="srow-track">
+        <input type="range" id="marginB-sl" min="0" max="220" step="2" value="60" oninput="_marginOverride=this.dataset.resetting!=='true';document.getElementById('marginB-val').textContent=this.value;schedRender();schedulePreviewSettingsSave()">
+        <button class="slider-step" type="button" data-slider-minus="marginB-sl" title="Unteren Rand verkleinern" aria-label="Unteren Rand verkleinern">âˆ’</button>
+        <button class="slider-step" type="button" data-slider-plus="marginB-sl" title="Unteren Rand vergrÃ¶ÃŸern" aria-label="Unteren Rand vergrÃ¶ÃŸern">+</button>
+      </div>
+    </div>
+    <div class="srow">
+      <label class="slider-label"><span class="slider-label-name"><i data-lucide="arrow-left" aria-hidden="true"></i>Links</span><span id="marginL-val">72</span></label>
+      <div class="srow-track">
+        <input type="range" id="marginL-sl" min="0" max="220" step="2" value="72" oninput="_marginOverride=this.dataset.resetting!=='true';document.getElementById('marginL-val').textContent=this.value;schedRender();schedulePreviewSettingsSave()">
+        <button class="slider-step" type="button" data-slider-minus="marginL-sl" title="Linken Rand verkleinern" aria-label="Linken Rand verkleinern">âˆ’</button>
+        <button class="slider-step" type="button" data-slider-plus="marginL-sl" title="Linken Rand vergrÃ¶ÃŸern" aria-label="Linken Rand vergrÃ¶ÃŸern">+</button>
+      </div>
+    </div>
+    <div class="srow">
+      <label class="slider-label"><span class="slider-label-name"><i data-lucide="arrow-right" aria-hidden="true"></i>Rechts</span><span id="marginR-val">52</span></label>
+      <div class="srow-track">
+        <input type="range" id="marginR-sl" min="0" max="120" step="2" value="32" oninput="_marginOverride=this.dataset.resetting!=='true';document.getElementById('marginR-val').textContent=this.value;schedRender();schedulePreviewSettingsSave()">
+        <button class="slider-step" type="button" data-slider-minus="marginR-sl" title="Rechten Rand verkleinern" aria-label="Rechten Rand verkleinern">âˆ’</button>
+        <button class="slider-step" type="button" data-slider-plus="marginR-sl" title="Rechten Rand vergrÃ¶ÃŸern" aria-label="Rechten Rand vergrÃ¶ÃŸern">+</button>
+      </div>
+    </div>
+    </div><!-- /margins-body -->
+  </div>
+  <div class="pdivider"></div>
+  <div class="psec setup-inspector-section">
+    <div class="plabel"><i data-lucide="circle-help"></i>Zeichen aufnehmen</div>
+    <div class="inspector-help">Zeichen wÃ¤hlen und speichern. GroÃŸbuchstaben reichen von der Oberlinie bis zur Grundlinie; Kleinbuchstaben bis zur x-HÃ¶he. g, j, p, q und y dÃ¼rfen in die UnterlÃ¤nge reichen. Mehrere Varianten wirken natÃ¼rlicher.</div>
+  </div>
+</aside>
+<button id="right-toggle" onclick="toggleRightPanel()" title="Seitenleiste einblenden" aria-label="Seitenleiste einblenden" aria-expanded="false"><i data-lucide="panel-right-open" aria-hidden="true"></i></button>
+
+<button id="umate-expand-button" class="umate-expand-button" type="button" onclick="toggleUMatePanel()" aria-label="uMate Chat Ã¶ffnen" title="uMate Chat Ã¶ffnen" hidden>
+  <img src="../icons/umate_logo.png" alt="">
+</button>
+<aside id="umate-workspace" class="umate-workspace umate-collapsed" aria-label="uMate Chat" aria-hidden="true" inert>
+  <section class="umate-chat-panel" id="umate-chat-panel"></section>
+</aside>
+
+<dialog id="umate-image-preview" class="umate-image-preview-dialog" aria-label="Dateivorschau">
+  <button class="umate-image-preview-close" type="button" aria-label="Vorschau schlieÃŸen"><i data-lucide="x" aria-hidden="true"></i></button>
+  <img alt="">
+  <iframe title="PDF-Vorschau" hidden></iframe>
+</dialog>
+
+</div><!-- /shell-body -->
+</div><!-- /shell -->
+
+<div id="update-toast" class="update-toast" role="status" aria-live="polite" hidden>
+  <span>Neues Update verfÃ¼gbar</span>
+  <button id="install-app-update" class="update-toast-install" type="button">Installieren</button>
+  <button id="dismiss-update-toast" class="update-toast-dismiss" type="button" aria-label="Hinweis schlieÃŸen" title="Hinweis schlieÃŸen">
+    <i data-lucide="x" aria-hidden="true"></i>
+  </button>
+</div>
+<div id="update-splash" class="update-splash" role="status" aria-live="assertive" aria-hidden="true">
+  <div class="update-splash-content">
+    <div class="update-progress-ring" aria-hidden="true">
+      <svg viewBox="0 0 112 112">
+        <circle class="update-progress-track" cx="56" cy="56" r="48"></circle>
+        <circle class="update-progress-value" cx="56" cy="56" r="48"></circle>
+      </svg>
+      <img src="../icons/logo-mark-large.png" alt="" width="58" height="58">
+    </div>
+    <p>Update wird installiert â€¦</p>
+  </div>
+</div>
+<div id="update-whats-new" class="update-whats-new" role="dialog" aria-modal="true" aria-labelledby="update-whats-new-title" hidden>
+  <section class="update-whats-new-card">
+    <div class="update-whats-new-heading">
+      <span class="update-whats-new-icon"><i data-lucide="sparkles" aria-hidden="true"></i></span>
+      <div>
+        <h2 id="update-whats-new-title">Neu in diesem Update</h2>
+        <p id="update-whats-new-version"></p>
+      </div>
+      <button id="update-whats-new-close" class="update-whats-new-close" type="button" aria-label="SchlieÃŸen" title="SchlieÃŸen">
+        <i data-lucide="x" aria-hidden="true"></i>
+      </button>
+    </div>
+    <div id="update-whats-new-content" class="update-whats-new-content"></div>
+    <button id="update-whats-new-done" class="update-whats-new-done" type="button">Alles klar</button>
+  </section>
+</div>
+
+<div id="umate-confirmation" class="umate-confirmation" role="dialog" aria-modal="true" aria-labelledby="umate-confirm-title" hidden>
+  <div class="umate-confirm-card">
+    <div class="umate-confirm-icon"><i data-lucide="wand-sparkles"></i></div>
+    <h2 id="umate-confirm-title">Bereit zum AusfÃ¼llen?</h2>
+    <p>Deine Antworten werden in das Arbeitsblatt und die zusÃ¤tzlichen Heftseiten Ã¼bernommen.</p>
+    <div class="umate-confirm-stats">
+      <div><strong id="umate-confirm-work-pages">2</strong><span>Arbeitsblattseiten</span></div>
+      <div><strong id="umate-confirm-notebook-pages">2</strong><span>Heftseiten</span></div>
+      <div><strong id="umate-confirm-tasks">0</strong><span>Antworten</span></div>
+    </div>
+    <div class="umate-confirm-actions">
+      <button type="button" class="umate-btn-secondary" onclick="closeUMateConfirmation()">Abbrechen</button>
+      <button type="button" class="umate-btn-primary" onclick="simulateUMatePreview()">Vorschau simulieren</button>
+    </div>
+  </div>
+</div>
+
+<section id="acct-admin-dashboard" class="account-admin-dashboard account-admin-page" role="region" aria-label="Admin-Verwaltung" hidden inert>
+  <div class="account-admin-page-actions">
+    <button id="acct-admin-refresh" class="smodal-btn account-admin-refresh" type="button" aria-label="Admin-Daten aktualisieren" title="Aktualisieren">
+      <span>Aktualisieren</span>
+    </button>
+  </div>
+  <div id="acct-admin-verification" class="account-admin-verification" role="status" aria-live="polite" hidden>
+    <span class="account-admin-verification-spinner" aria-hidden="true"></span>
+    <span>Wir verifizieren dich noch kurz...</span>
+  </div>
+  <div class="account-admin-tools" hidden>
+    <div class="account-admin-section-heading">
+      <div>
+        <h4 id="acct-admin-support-heading">Support</h4>
+        <p>Neue und offene Unterhaltungen.</p>
+      </div>
+      <span id="acct-admin-support-unread-count" class="account-admin-unread-count" role="status" aria-live="polite" hidden></span>
+    </div>
+    <section class="account-admin-inbox" aria-labelledby="acct-admin-support-heading">
+      <div class="account-admin-inbox-layout">
+        <div class="account-admin-inbox-thread-panel">
+          <input id="acct-admin-support-search" class="account-admin-inbox-search" type="search"
+            aria-label="Support-Nutzer suchen" placeholder="Name, E-Mail oder ID suchenâ€¦" autocomplete="off">
+          <div id="acct-admin-support-threads" class="account-admin-inbox-threads" aria-label="Support-Unterhaltungen"></div>
+        </div>
+        <div class="account-admin-inbox-conversation">
+          <div id="acct-admin-support-messages" class="account-admin-inbox-messages" role="log" aria-live="polite">Unterhaltung auswÃ¤hlen.</div>
+          <form id="acct-admin-support-reply-form" class="account-admin-inbox-reply" hidden>
+            <label for="acct-admin-support-reply">Antwort</label>
+            <div class="account-admin-inbox-composer">
+              <i data-lucide="message-square" aria-hidden="true"></i>
+              <div class="account-admin-inbox-composer-field">
+                <textarea id="acct-admin-support-reply" maxlength="10000" rows="1" placeholder="Antwort schreiben …" required></textarea>
+                <span class="account-admin-inbox-composer-placeholder" aria-hidden="true">Antwort schreiben …</span>
+              </div>
+              <button class="smodal-btn" type="submit" disabled>Antwort senden</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </section>
+    <div class="account-admin-section-heading">
+      <div><h4>Verwaltung</h4><p>Tarife und Kampagnen steuern.</p></div>
+    </div>
+    <div class="account-admin-primary-grid">
+      <form id="acct-gift-create-form" class="account-admin-code-form account-admin-card">
+        <label>Geschenkcode erstellen</label>
+        <div class="account-plan-controls">
+          <select id="acct-gift-tier" aria-label="Geschenk-Tarif">
+            <option value="pro">Pro</option>
+            <option value="plus">Plus</option>
+          </select>
+          <label>Laufzeit in Tagen (0 = unbefristet)
+            <input id="acct-gift-duration" type="number" min="0" max="36500" step="1" value="365" required>
+          </label>
+          <button class="btn btn-p" type="submit">Code erzeugen</button>
+        </div>
+        <small>Die Laufzeit beginnt bei EinlÃ¶sung. Plus kann auf Pro upgraden.</small>
+        <div id="acct-admin-code-result" class="account-admin-code-result" hidden>
+          <code id="acct-admin-code-value"></code>
+          <button id="acct-admin-copy-code" class="smodal-btn" type="button">Code kopieren</button>
+        </div>
+      </form>
+      <form id="acct-sales-campaign-form" class="account-sales-preview-form account-admin-card">
+        <strong>Sales-Kampagne starten</strong>
+        <small>Plus und Pro werden gleichzeitig reduziert. Werbe-E-Mails gehen nur an berechtigte Free- und Plus-Nutzer mit Einwilligung.</small>
+        <div class="account-sales-preview-controls">
+          <label>Rabattstufe
+            <select id="acct-sales-campaign-level" aria-label="Rabattstufe">
+              <option value="standard" data-translate-ignore>Standard</option>
+              <option value="flash">Flash</option>
+              <option value="mega">Mega</option>
+            </select>
+          </label>
+          <button class="btn btn-p" type="submit">Kampagne einreihen</button>
+        </div>
+        <div class="account-admin-sales-automation">
+          <div class="account-admin-sales-automation-copy">
+            <strong id="acct-sales-automation-label">Automatische KI-Sales-Planung</strong>
+            <small>Die KI plant die nÃ¤chsten 90 Tage fÃ¼r Deutschland. Bereits eingeplante und manuelle Kampagnen bleiben unverÃ¤ndert.</small>
+          </div>
+          <button type="button" class="switch-control" id="acct-sales-automation-toggle" role="switch"
+            aria-labelledby="acct-sales-automation-label" aria-checked="false" disabled></button>
+        </div>
+        <small id="acct-sales-automation-status" aria-live="polite">Status wird geladen â€¦</small>
+        <small id="acct-sales-next-sale" class="account-admin-sales-next-sale" role="status" aria-live="polite">
+          NÃ¤chste KI-Sale wird geladen â€¦
+        </small>
+        <div class="account-sales-schedule-wrap">
+          <div class="account-sales-schedule-head">
+            <strong>KI-Sale- und Kampagnen-Zeitplan Â· 90 Tage</strong>
+            <small>KI entscheidet Termine, Rabatte und Zielgruppen · tägliche Prüfung: 08:00 UTC</small>
+          </div>
+          <div id="acct-sales-schedule" class="account-sales-schedule" role="table" aria-label="KI-Sale-Zeitplan">
+            <div class="account-sales-schedule-empty">Noch kein KI-Sale vorausberechnet.</div>
+          </div>
+        </div>
+        <details class="account-admin-extra-tools account-admin-mail-history">
+          <summary>Kampagnen- und Mailverlauf</summary>
+          <div class="account-admin-extra-tools-content">
+            <div id="acct-sales-campaigns" class="account-mail-recent"></div>
+            <small id="acct-mail-status" aria-live="polite"></small>
+            <div id="acct-mail-recent" class="account-mail-recent"></div>
+          </div>
+        </details>
+      </form>
+    </div>
+    <details class="account-admin-card account-admin-extra-tools account-admin-email-tests">
+      <summary>E-Mail-Testfunktionen</summary>
+      <div class="account-admin-extra-tools-content">
+        <form id="acct-email-test-form" class="account-sales-preview-form">
+          <strong>E-Mail-Vorlagen testen</strong>
+          <small>Die Vorschau wird ausschlieÃŸlich an deine angemeldete Admin-Adresse gesendet. Es werden keine Nutzer kontaktiert und keine echte Kampagne oder Unterhaltung angelegt.</small>
+          <div class="account-sales-preview-controls">
+            <label>Zu testende E-Mail
+              <select id="acct-email-test-type" aria-label="Zu testende E-Mail">
+                <option value="sales-free">Sales-Mail (Free: Plus &amp; Pro)</option>
+                <option value="sales-upgrade">Plus â†’ Pro Upgrade-Mail</option>
+                <option value="support-reply">Support-Antwort</option>
+                <option value="support-notification">Support- oder Tarifanfrage-Benachrichtigung</option>
+                <option value="smtp">SMTP-Verbindung (Textmail)</option>
+              </select>
+            </label>
+            <label id="acct-email-test-level-wrap">Rabattstufe
+              <select id="acct-email-test-level" aria-label="Rabattstufe der Testmail">
+                <option value="standard" data-translate-ignore>Standard</option>
+                <option value="flash">Flash</option>
+                <option value="mega">Mega</option>
+              </select>
+            </label>
+            <label id="acct-email-test-plan-tier-wrap" hidden>Art der Tarif-Anfrage
+              <select id="acct-email-test-plan-tier" aria-label="Tarif der Anfrage">
+                <option value="">Allgemeiner Support</option>
+                <option value="plus">Plus-Anfrage</option>
+                <option value="pro">Pro-Anfrage</option>
+              </select>
+            </label>
+            <div id="acct-email-test-support-fields" class="account-admin-email-test-fields" hidden>
+              <label>Beispiel-Betreff
+                <input id="acct-email-test-subject" type="text" maxlength="120" value="Frage zu meinem Tarif">
+              </label>
+              <label>Beispiel-Nachricht
+                <textarea id="acct-email-test-message" maxlength="5000" rows="4">Ich hÃ¤tte gern weitere Informationen zu uMate.</textarea>
+              </label>
+            </div>
+            <small id="acct-email-test-info" class="account-admin-email-test-info" aria-live="polite"></small>
+            <button class="smodal-btn" type="submit">Testmail an mich senden</button>
+          </div>
+        </form>
+      </div>
+    </details>
+    <details class="account-admin-card account-admin-extra-tools">
+      <summary>Weitere E-Mail-Werkzeuge</summary>
+      <div class="account-admin-extra-tools-content">
+        <form id="acct-manual-mail-form" class="account-sales-preview-form account-admin-card account-admin-support">
+          <strong>Manuelle Support-E-Mail</strong>
+          <small>Nur fÃ¼r persÃ¶nliche Support-Nachrichten, nicht fÃ¼r Werbung. Die Zustellung erfolgt vor Werbe-E-Mails.</small>
+          <div class="account-sales-preview-controls">
+            <label>EmpfÃ¤nger
+              <select id="acct-manual-mail-user" aria-label="EmpfÃ¤nger" data-searchable="true" required></select>
+            </label>
+            <label>Betreff
+              <input id="acct-manual-mail-subject" type="text" maxlength="120" required>
+            </label>
+            <label class="account-admin-support-message">Nachricht
+              <textarea id="acct-manual-mail-body" maxlength="10000" rows="8" required></textarea>
+            </label>
+            <small>Die Anrede und die uWrite-Signatur werden automatisch ergÃ¤nzt.</small>
+            <button class="smodal-btn" type="submit">Support-E-Mail einreihen</button>
+          </div>
+        </form>
+      </div>
+    </details>
+  </div>
+  <div class="account-admin-data" hidden>
+    <div class="account-admin-section-heading">
+      <h4>Datenverwaltung</h4>
+      <p>Nutzerkonten und Geschenkcodes zentral verwalten.</p>
+    </div>
+    <details class="account-admin-gift-list">
+      <summary>Geschenkcodes verwalten</summary>
+      <p>Ein Widerruf Ã¤ndert keinen bereits aktivierten Tarif; den Tarif kannst du unten separat zurÃ¼cksetzen. Der eigentliche Code wird nur bei der Erstellung angezeigt.</p>
+      <div class="account-admin-table-wrap">
+        <table class="account-admin-table">
+          <thead><tr><th>Referenz</th><th>Tarif</th><th>Erstellt</th><th>Status und EinlÃ¶sung</th><th>Aktion</th></tr></thead>
+          <tbody id="acct-admin-gift-codes"></tbody>
+        </table>
+      </div>
+      <div class="account-admin-gift-pages">
+        <button id="acct-admin-codes-previous" class="smodal-btn" type="button" disabled>Neuere</button>
+        <span id="acct-admin-codes-page" aria-live="polite"></span>
+        <button id="acct-admin-codes-next" class="smodal-btn" type="button" disabled>Ã„ltere</button>
+      </div>
+    </details>
+    <section class="account-admin-users">
+      <h4 class="account-admin-users-heading">Nutzerverwaltung <small>uMate-AktivitÃ¤t der letzten 30 Tage</small></h4>
+      <label class="account-admin-users-search">
+        <span>Nutzer suchen</span>
+        <input id="acct-admin-users-search" type="search" autocomplete="off" placeholder="Name, E-Mail oder UID">
+      </label>
+      <p id="acct-admin-users-no-results" class="account-admin-users-no-results" role="status" hidden>Keine Nutzer gefunden.</p>
+      <div class="account-admin-table-wrap account-admin-users-table-wrap">
+        <table class="account-admin-table account-admin-users-table">
+          <thead><tr><th>Nutzer</th><th>Tarif</th><th>Heute</th><th>30 Tage</th><th>Tagesbonus*</th></tr></thead>
+          <tbody id="acct-admin-users"></tbody>
+        </table>
+      </div>
+      <small class="account-admin-footnote">* Der Bonus gilt bis zum nÃ¤chsten tÃ¤glichen Kontingent-Reset (Pazifikzeit) und erhÃ¶ht auch das Wochenlimit nur fÃ¼r diesen Tag.</small>
+    </section>
+  </div>
+</section>
+<button class="umate-launcher" id="umate-launcher" type="button" onclick="openUMate()" aria-label="uMate Ã¶ffnen" title="uMate">
+  <img src="../icons/umate_logo.png" alt="">
+</button>
+<div id="app-loading" class="app-loading" role="status" aria-label="LÃ¤dt" aria-hidden="true">
+  <span></span><span></span><span></span><span></span><span></span><span></span>
+  <span></span><span></span><span></span><span></span><span></span><span></span>
+</div>
+
+<!-- EMAIL VERIFICATION REQUIRED MODAL -->
+<div id="verify-required-modal">
+  <div class="verify-req-card">
+    <div class="verify-req-icon"><i data-lucide="mail" style="width:36px;height:36px;color:var(--accent)"></i></div>
+    <div class="verify-req-title">E-Mail-Adresse bestÃ¤tigen</div>
+    <div class="verify-req-desc">
+      Um auf deine gespeicherten Zeichen und Einstellungen zugreifen zu kÃ¶nnen,
+      musst du zuerst deine E-Mail-Adresse bestÃ¤tigen.
+      <br><br>
+      Wir haben eine E-Mail an <span class="verify-req-email" id="verify-req-email-addr"></span> gesendet.
+      Klicke auf den Link in der E-Mail und kehre dann hierher zurÃ¼ck.
+    </div>
+    <div class="verify-req-badge">
+      <i data-lucide="shield-alert" style="width:16px;height:16px;flex-shrink:0"></i>
+      <span>Ohne BestÃ¤tigung ist der Zugriff auf die Datenbank gesperrt.</span>
+    </div>
+    <div class="verify-req-actions">
+      <button class="lm-action-btn" onclick="checkVerificationAndLoad()">
+        <i data-lucide="check" style="width:14px;height:14px"></i> Ich habe bestÃ¤tigt â€“ weiter
+      </button>
+      <button class="btn btn-o" onclick="resendVerificationEmailModal()" style="width:100%;padding:11px;font-size:13px;justify-content:center">
+        <i data-lucide="send" style="width:13px;height:13px"></i>
+        E-Mail erneut senden
+      </button>
+      <button class="login-skip" onclick="signOutUser()">Abmelden</button>
+    </div>
+  </div>
+</div>
+
+<!-- EXPRESS MODAL -->
+<div id="ex-modal">
+  <div class="express-card" style="padding:22px;width:min(96vw,520px);max-height:94vh;overflow-y:auto;display:flex;flex-direction:column;gap:13px">
+
+    <div class="express-heading">
+      <div class="express-title"><i data-lucide="scan-line" aria-hidden="true"></i>Schnellscan</div>
+      <p class="express-subtitle">Zeichne das Zeichen oder wÃ¤hle links ein anderes aus.</p>
+    </div>
+
+    <div class="express-char-picker">
+      <div class="express-picker-heading"><span>Alle Zeichen</span><span class="express-char-picker-hint">Tippen zum Springen</span></div>
+      <div id="ex-dot-row" style="display:flex;flex-wrap:wrap;gap:3px" role="group" aria-label="Zeichen auswÃ¤hlen"></div>
+    </div>
+
+    <div class="express-progress">
+      <div class="express-progress-copy">
+        <span id="ex-prog-done">0 von ? gespeichert</span>
+        <span id="ex-pos">Zeichen 1 von ?</span>
+      </div>
+      <div class="express-progress-track" role="progressbar" aria-label="Position im Schnellscan" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0">
+        <div id="ex-prog-fill" style="height:100%;border-radius:2px;width:0%;transition:width .3s"></div>
+      </div>
+    </div>
+
+    <div class="express-workspace">
+      <div class="express-canvas-controls">
+        <button class="express-nav-btn" type="button" onclick="exBack()" aria-label="Vorheriges Zeichen" title="Vorheriges Zeichen">
+          <i data-lucide="arrow-left" aria-hidden="true"></i>
+        </button>
+        <div class="express-canvas-column">
+          <div class="express-current-char" role="status" aria-live="polite">
+            <span>Aktuelles Zeichen</span>
+            <strong id="ex-char-disp">A</strong>
+          </div>
+          <div class="express-canvas-wrap">
+            <canvas id="ex-cv" width="500" height="380" tabindex="0" aria-label="ZeichenflÃ¤che fÃ¼r den aktuellen Buchstaben"></canvas>
+            <svg class="express-countdown-ring" viewBox="0 0 500 380" preserveAspectRatio="none" aria-hidden="true">
+              <rect class="express-countdown-track" x="3" y="3" width="494" height="374" rx="12" />
+              <rect id="ex-cd-bar" x="3" y="3" width="494" height="374" rx="12" pathLength="1000" />
+            </svg>
+          </div>
+          <div class="express-delay-control">
+            <span class="express-delay-label"><i data-lucide="clock-3" aria-hidden="true"></i>Automatisch weiter</span>
+            <div class="express-delay-select">
+              <button id="ex-delay-trigger" class="express-delay-trigger" type="button" role="combobox" aria-label="Automatisch weiter" aria-haspopup="listbox" aria-expanded="false" aria-controls="ex-delay-options">
+                <span id="ex-delay-value">0,8 s</span>
+                <i data-lucide="chevron-down" aria-hidden="true"></i>
+              </button>
+              <div id="ex-delay-options" class="express-delay-options" role="listbox" aria-label="Automatisch weiter" hidden>
+                <button type="button" role="option" aria-selected="false" data-delay="0"><span>Sofort</span><i data-lucide="check" aria-hidden="true"></i></button>
+                <button type="button" role="option" aria-selected="false" data-delay="200"><span>0,2 s</span><i data-lucide="check" aria-hidden="true"></i></button>
+                <button type="button" role="option" aria-selected="false" data-delay="400"><span>0,4 s</span><i data-lucide="check" aria-hidden="true"></i></button>
+                <button type="button" role="option" aria-selected="false" data-delay="600"><span>0,6 s</span><i data-lucide="check" aria-hidden="true"></i></button>
+                <button type="button" role="option" aria-selected="true" data-delay="800"><span>0,8 s</span><i data-lucide="check" aria-hidden="true"></i></button>
+                <button type="button" role="option" aria-selected="false" data-delay="1000"><span>1,0 s</span><i data-lucide="check" aria-hidden="true"></i></button>
+                <button type="button" role="option" aria-selected="false" data-delay="1200"><span>1,2 s</span><i data-lucide="check" aria-hidden="true"></i></button>
+                <button type="button" role="option" aria-selected="false" data-delay="1400"><span>1,4 s</span><i data-lucide="check" aria-hidden="true"></i></button>
+                <button type="button" role="option" aria-selected="false" data-delay="1600"><span>1,6 s</span><i data-lucide="check" aria-hidden="true"></i></button>
+                <button type="button" role="option" aria-selected="false" data-delay="1800"><span>1,8 s</span><i data-lucide="check" aria-hidden="true"></i></button>
+                <button type="button" role="option" aria-selected="false" data-delay="2000"><span>2,0 s</span><i data-lucide="check" aria-hidden="true"></i></button>
+                <button type="button" role="option" aria-selected="false" data-delay="2200"><span>2,2 s</span><i data-lucide="check" aria-hidden="true"></i></button>
+                <button type="button" role="option" aria-selected="false" data-delay="2400"><span>2,4 s</span><i data-lucide="check" aria-hidden="true"></i></button>
+              </div>
+            </div>
+          </div>
+          <div class="express-drawing-actions">
+            <button type="button" onclick="exErase()"><i data-lucide="eraser" aria-hidden="true"></i>LÃ¶schen</button>
+            <button type="button" onclick="exSaveNow()"><span>Speichern und weiter</span><i data-lucide="arrow-right" aria-hidden="true"></i></button>
+          </div>
+        </div>
+        <button class="express-nav-btn" type="button" onclick="exSkip()" aria-label="Zeichen Ã¼berspringen" title="Zeichen Ã¼berspringen">
+          <i data-lucide="arrow-right" aria-hidden="true"></i>
+        </button>
+      </div>
+    </div>
+
+    <div class="express-actions">
+      <button class="btn btn-p express-save-btn" type="button" onclick="exSaveAndClose()" aria-label="Speichern und Schnellscan schlieÃŸen" title="Speichern und schlieÃŸen">
+        <i data-lucide="check" aria-hidden="true"></i>Fertig
+      </button>
+    </div>
+  </div>
+</div>
+
+<div id="logout-confirm-modal" class="welcome-overlay" role="dialog" aria-modal="true" aria-label="Abmelden bestÃ¤tigen">
+  <div class="welcome-card logout-confirm-card">
+    <div class="welcome-copy">
+      <h2>Abmelden?</h2>
+      <p>MÃ¶chtest du dich wirklich abmelden?</p>
+    </div>
+    <div class="welcome-navigation">
+      <button class="btn btn-o" type="button" onclick="closeLogoutConfirm()">Abbrechen</button>
+      <button class="btn btn-p" type="button" onclick="confirmSignOut()">Abmelden</button>
+    </div>
+  </div>
+</div>
+
+<!-- SETTINGS MODAL -->
+<div id="settings-modal">
+  <div class="smodal-inner">
+    <div class="smodal-hd">
+      <button id="settings-back" class="settings-back" type="button" onclick="showSettingsPage('home')" style="display:none"><i data-lucide="chevron-left"></i>ZurÃ¼ck</button>
+      <div class="smodal-title">Einstellungen</div>
+      <button class="smodal-close" onclick="closeSettings()" title="SchlieÃŸen"><i data-lucide="x" style="width:16px;height:16px"></i></button>
+    </div>
+
+    <div id="settings-home" class="settings-home">
+      <div class="settings-home-heading">Einstellungen</div>
+      <button class="settings-category-link" onclick="showSettingsPage('general')">
+        <span class="settings-category-icon"><i data-lucide="sliders-horizontal"></i></span>
+        <span><strong>Allgemein</strong><small>Design &amp; Eingabe</small></span>
+        <i data-lucide="chevron-right" class="settings-category-chevron"></i>
+      </button>
+      <button class="settings-category-link" onclick="showSettingsPage('document')">
+        <span class="settings-category-icon"><i data-lucide="file-cog"></i></span>
+        <span><strong>Dokument</strong><small>Schrift &amp; Seiten</small></span>
+        <i data-lucide="chevron-right" class="settings-category-chevron"></i>
+      </button>
+      <button class="settings-category-link" onclick="showSettingsPage('account')">
+        <span class="settings-category-icon"><i data-lucide="user-round"></i></span>
+        <span><strong>Konto</strong><small>Profil</small></span>
+        <i data-lucide="chevron-right" class="settings-category-chevron"></i>
+      </button>
+      <button class="settings-category-link" onclick="showSettingsPage('support')">
+        <span class="settings-category-icon">
+          <i data-lucide="life-buoy"></i>
+          <span id="settings-category-support-indicator" class="settings-support-indicator" role="status" aria-live="polite" aria-atomic="true" aria-label="Neue Support-Nachrichten" hidden></span>
+        </span>
+        <span><strong>Support</strong><small>Hilfe und Kontakt</small></span>
+        <i data-lucide="chevron-right" class="settings-category-chevron"></i>
+      </button>
+      <button class="settings-category-link" onclick="restartGuidedTour()">
+        <span class="settings-category-icon"><i data-lucide="circle-help"></i></span>
+        <span><strong>KurzfÃ¼hrung</strong><small>Die App erneut zeigen</small></span>
+        <i data-lucide="chevron-right" class="settings-category-chevron"></i>
+      </button>
+      <button class="settings-category-link" onclick="showSettingsPage('updates')">
+        <span class="settings-category-icon">
+          <i data-lucide="refresh-cw"></i>
+          <span class="settings-update-indicator" role="img" aria-label="Update verfÃ¼gbar" hidden></span>
+        </span>
+        <span><strong>Aktualisierung</strong><small>Version prÃ¼fen und aktualisieren</small></span>
+        <i data-lucide="chevron-right" class="settings-category-chevron"></i>
+      </button>
+    </div>
+
+    <div class="smodal-sec settings-category" data-settings-page="document">
+      <div class="smodal-sec-title">Eigene Zeichen</div>
+      <p class="settings-explanation">Mit Export und Import sicherst du deine aufgenommenen Zeichen und eigenen Symbole oder Ã¼bertrÃ¤gst sie auf ein anderes GerÃ¤t.</p>
+      <div class="smodal-row">
+        <button class="smodal-btn" onclick="exportGlyphs()">
+          <i data-lucide="download" style="width:13px;height:13px"></i>Exportieren
+        </button>
+        <label class="smodal-btn" style="cursor:pointer">
+          <i data-lucide="upload" style="width:13px;height:13px"></i>Importieren
+          <input type="file" accept=".json" onchange="importGlyphs(event)" style="display:none">
+        </label>
+      </div>
+    </div>
+
+    <div class="settings-divider" style="height:1px;background:var(--ui-border)"></div>
+
+    <div class="smodal-sec settings-category" data-settings-page="general">
+      <div class="smodal-sec-title">Darstellung</div>
+      <p class="settings-explanation">WÃ¤hle ein helles oder dunkles Design oder lass die App der Einstellung deines GerÃ¤ts folgen.</p>
+      <div class="smodal-row" id="theme-btns">
+        <button class="smodal-btn" id="theme-btn-light" onclick="setTheme('light')" style="display:flex;align-items:center;gap:6px">
+          <i data-lucide="sun" style="width:13px;height:13px"></i>Hellmodus
+        </button>
+        <button class="smodal-btn" id="theme-btn-dark" onclick="setTheme('dark')" style="display:flex;align-items:center;gap:6px">
+          <i data-lucide="moon" style="width:13px;height:13px"></i>Dunkelmodus
+        </button>
+        <button class="smodal-btn" id="theme-btn-auto" onclick="setTheme('auto')" style="display:flex;align-items:center;gap:6px">
+          <i data-lucide="monitor" style="width:13px;height:13px"></i>Automatisch
+        </button>
+      </div>
+    </div>
+
+    <div class="settings-divider" style="height:1px;background:var(--ui-border)"></div>
+
+    <div class="smodal-sec settings-category" data-settings-page="general">
+      <label class="language-setting-row" for="language-select">
+        <span>Sprache</span>
+        <div class="custom-language-picker">
+          <button id="language-select" class="custom-language-trigger" type="button" aria-haspopup="listbox" aria-expanded="false">
+            <span id="language-select-value">ðŸ‡©ðŸ‡ª Deutsch</span><i data-lucide="chevron-down"></i>
+          </button>
+          <div id="language-select-menu" class="custom-language-menu" role="listbox" aria-label="Sprache auswÃ¤hlen" hidden>
+            <button type="button" role="option" data-language="de">ðŸ‡©ðŸ‡ª Deutsch</button>
+            <button type="button" role="option" data-language="en">ðŸ‡¬ðŸ‡§ English</button>
+          </div>
+        </div>
+      </label>
+      <p class="settings-explanation">Die gewÃ¤hlte Sprache gilt sofort fÃ¼r die ganze App.</p>
+    </div>
+
+    <div class="settings-divider" style="height:1px;background:var(--ui-border)"></div>
+
+    <div class="smodal-sec settings-category settings-category-last" data-settings-page="updates">
+      <div class="smodal-sec-title">Aktualisierung</div>
+      <div class="app-update-card">
+        <div class="app-update-intro">
+          <span class="app-update-icon"><i data-lucide="refresh-cw" aria-hidden="true"></i></span>
+          <div>
+            <strong>Bleib auf dem neuesten Stand</strong>
+            <p>Suche manuell nach der neuesten Version von uWrite.</p>
+          </div>
+        </div>
+        <div class="app-update-settings-row">
+          <button id="check-app-update" class="smodal-btn app-update-check-button" type="button" onclick="checkForAppUpdate()">
+            <i data-lucide="search" aria-hidden="true"></i>
+            Nach Updates suchen
+          </button>
+          <button id="install-settings-update" class="smodal-btn app-update-install-button" type="button" hidden>
+            Installieren
+          </button>
+        </div>
+        <p id="app-update-status" role="status" aria-live="polite">Noch nicht geprÃ¼ft.</p>
+      </div>
+      <div class="app-auto-update-card">
+        <div class="app-auto-update-row">
+          <div>
+            <strong id="auto-update-label">Automatische Aktualisierung</strong>
+            <small>Neue Versionen installieren, sobald sie bereitstehen.</small>
+          </div>
+          <button type="button" class="switch-control" id="auto-update-toggle" role="switch" aria-labelledby="auto-update-label" aria-checked="false"></button>
+        </div>
+      </div>
+      <p class="app-update-warning" role="note">Warnung: Bei automatischer Aktualisierung wird die App mÃ¶glicherweise auch wÃ¤hrend einer Eingabe unerwartet neu geladen.</p>
+      <section class="app-changelog" aria-labelledby="app-changelog-heading">
+        <h3 id="app-changelog-heading">Ã„nderungen</h3>
+        <p id="app-changelog-status" role="status" aria-live="polite">Versionshinweise werden geladen â€¦</p>
+        <div id="app-changelog-content"></div>
+      </section>
+    </div>
+
+    <div class="settings-divider" style="height:1px;background:var(--ui-border)"></div>
+
+    <div class="smodal-sec settings-category" data-settings-page="document">
+      <div class="smodal-sec-title">Seitenlayout</div>
+      <p class="settings-explanation">Setzt SchriftgrÃ¶ÃŸe, AbstÃ¤nde, StrichstÃ¤rke und SeitenrÃ¤nder auf die Ausgangswerte zurÃ¼ck.</p>
+      <button class="smodal-btn" onclick="resetAllLayout()">
+        <i data-lucide="rotate-ccw" style="width:13px;height:13px"></i>ZurÃ¼cksetzen
+      </button>
+    </div>
+
+    <div class="settings-divider" style="height:1px;background:var(--ui-border)"></div>
+
+    <div class="smodal-sec settings-category" data-settings-page="general">
+      <div class="setting-row">
+        <span id="finger-toggle-label">Fingerzeichnen</span>
+        <button type="button" class="switch-control" id="finger-toggle" role="switch" aria-labelledby="finger-toggle-label" aria-checked="false"></button>
+      </div>
+      <p class="settings-explanation">So kannst du zusÃ¤tzlich zu einem Stift auch mit dem Finger zeichnen.</p>
+    </div>
+
+    <div class="settings-divider" style="height:1px;background:var(--ui-border)"></div>
+
+    <div class="smodal-sec settings-category settings-category-last" data-settings-page="general">
+      <div class="smodal-sec-title">Unbekannte Zeichen</div>
+      <p class="settings-explanation">Wenn ein Zeichen noch fehlt, entscheide, ob die App nachfragt, es Ã¼berspringt oder dich direkt zur Aufnahme bringt.</p>
+      <div style="display:flex;flex-direction:column">
+        <label class="smodal-radio-row">
+          <input type="radio" name="unk-pref" id="unk-ask" value="ask" onchange="setUnknownPref('ask')">
+          <span>Immer fragen</span>
+        </label>
+        <label class="smodal-radio-row">
+          <input type="radio" name="unk-pref" id="unk-ignore" value="ignore" onchange="setUnknownPref('ignore')">
+          <span>Auslassen</span>
+        </label>
+        <label class="smodal-radio-row">
+          <input type="radio" name="unk-pref" id="unk-scan" value="scan" onchange="setUnknownPref('scan')">
+          <span>Aufnehmen</span>
+        </label>
+      </div>
+    </div>
+
+    <div class="settings-divider" style="height:1px;background:var(--ui-border)"></div>
+
+    <div class="smodal-sec settings-category settings-category-last" data-settings-page="document">
+      <div class="smodal-sec-title">Zeichen lÃ¶schen</div>
+      <button class="smodal-btn danger" onclick="confirmDeleteAll()">
+        <i data-lucide="trash-2" style="width:13px;height:13px"></i>Alle Zeichen lÃ¶schen
+      </button>
+      <div class="smodal-note">LÃ¶scht alle aufgenommenen Buchstaben und eigenen Symbole dauerhaft. Das lÃ¤sst sich nicht rÃ¼ckgÃ¤ngig machen.</div>
+    </div>
+
+    <!-- â•â• KONTO (ACCOUNT) SECTION â•â• -->
+    <div class="settings-divider" style="height:1px;background:var(--ui-border)"></div>
+
+    <div class="smodal-sec settings-category settings-category-last" id="settings-konto-sec" data-settings-page="account">
+      <div class="smodal-sec-title">Konto</div>
+
+      <!-- Logged in -->
+      <div id="account-section-logged-in" style="display:none;flex-direction:column;gap:16px">
+        <div class="account-user-card">
+          <img id="account-photo" src="" alt="" onerror="this.style.display='none';var fb=document.getElementById('account-photo-fallback');if(fb){fb.style.display='flex';if(window.lucide)lucide.createIcons();}" style="width:38px;height:38px;border-radius:50%;object-fit:cover;flex-shrink:0">
+          <div id="account-photo-fallback" style="display:flex;width:38px;height:38px;border-radius:50%;background:var(--accent);color:#fff;align-items:center;justify-content:center;flex-shrink:0"><i data-lucide="user-round" style="width:20px;height:20px"></i></div>
+          <div>
+            <div class="account-user-name" id="account-name">â€“</div>
+            <div class="account-user-email" id="account-email">â€“</div>
+          </div>
+        </div>
+        <div class="account-usage">
+          <div id="acct-storage-section">
+            <div class="account-storage-label">
+              <span>Speicherplatz fÃ¼r Zeichen</span>
+              <span><b id="acct-storage-pct">0</b>% Â· <span id="acct-storage-used">0</span>&thinsp;KB&thinsp;/&thinsp;3072&thinsp;KB</span>
+            </div>
+            <div class="limit-bar-wrap"><div id="acct-limit-bar" class="limit-bar-fill" style="width:0%"></div></div>
+          </div>
+          <div id="acct-ai-quota-section" class="acct-ai-quota" hidden>
+            <div class="acct-ai-quota-meter">
+              <div class="acct-ai-quota-label">
+                <span>KI-Credits heute</span>
+                <strong><span id="acct-ai-quota-percent">0</span>%</strong>
+              </div>
+              <div class="limit-bar-wrap" role="progressbar" aria-label="TÃ¤gliche KI-Credits" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="acct-ai-quota-bar" class="limit-bar-fill" style="width:0%" aria-hidden="true"></div></div>
+              <small id="acct-ai-quota-reset">TÃ¤glicher Reset wird berechnet</small>
+            </div>
+            <div id="acct-ai-weekly-quota" class="acct-ai-quota-meter" hidden>
+              <div class="acct-ai-quota-label">
+                <span>KI-Credits diese Woche</span>
+                <strong><span id="acct-ai-weekly-quota-percent">0</span>%</strong>
+              </div>
+              <div class="limit-bar-wrap" role="progressbar" aria-label="WÃ¶chentliche KI-Credits" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="acct-ai-weekly-quota-bar" class="limit-bar-fill" style="width:0%" aria-hidden="true"></div></div>
+            </div>
+          </div>
+        </div>
+        <section class="account-plan-card" aria-labelledby="acct-plan-title">
+          <div class="account-plan-summary">
+            <div>
+              <div id="acct-plan-title" class="account-plan-title">uMate-Tarif</div>
+              <div class="account-plan-detail"><span id="acct-plan-tier">Free</span> Â· tÃ¤glich verfÃ¼gbar</div>
+            </div>
+            <span id="acct-plan-daily" class="account-plan-daily">TÃ¤gliches Kontingent</span>
+          </div>
+          <div class="account-plan-grid" aria-label="VerfÃ¼gbare Jahrestarife">
+            <div class="account-plan-option">
+              <strong>Free</strong>
+              <b>0,00 â‚¬</b>
+              <span>TÃ¤gliches und wÃ¶chentliches KI-Credit-Kontingent</span>
+              <small>2 Anfragen pro Minute</small>
+              <small>FÃ¼r schnelle Hausaufgaben zwischendurch</small>
+              <em>Ein paar einzelne Aufgaben am Tag â€“ bei langen ErklÃ¤rungen und RÃ¼ckfragen wird es schnell knapp.</em>
+            </div>
+            <div class="account-plan-option account-plan-option-featured account-plan-option-request"
+                 role="button" tabindex="-1" aria-disabled="true" aria-label="uMate Plus anfragen"
+                 data-support-plan-card="plus">
+              <span class="account-plan-badge">Beliebteste Wahl</span>
+              <strong>uMate Plus</strong>
+              <b id="acct-plan-price-plus">4,95 â‚¬ / Jahr</b>
+              <div id="acct-plan-offer-plus" class="account-plan-offer" hidden>
+                <span><s id="acct-plan-regular-plus"></s> <strong id="acct-plan-discount-plus"></strong></span>
+                <small id="acct-plan-countdown-plus"></small>
+              </div>
+              <span>Mehr tÃ¤gliche und wÃ¶chentliche KI-Credits</span>
+              <small>3 Anfragen pro Minute</small>
+              <small>Entspannt durch den Schulalltag</small>
+              <em>Mehr Kontingent fÃ¼r Hausaufgaben, Nachfragen und ErklÃ¤rungen. Jahreszugang, keine automatische VerlÃ¤ngerung.</em>
+            </div>
+            <div class="account-plan-option account-plan-option-request"
+                 role="button" tabindex="-1" aria-disabled="true" aria-label="uMate Pro anfragen"
+                 data-support-plan-card="pro">
+              <strong>uMate Pro</strong>
+              <b id="acct-plan-price-pro">7,95 â‚¬ / Jahr</b>
+              <div id="acct-plan-offer-pro" class="account-plan-offer" hidden>
+                <span><s id="acct-plan-regular-pro"></s> <strong id="acct-plan-discount-pro"></strong></span>
+                <small id="acct-plan-countdown-pro"></small>
+              </div>
+              <span>Maximale tÃ¤gliche und wÃ¶chentliche KI-Credits</span>
+              <small>4 Anfragen pro Minute</small>
+              <small>Lernen komplett ohne Limit-Stress</small>
+              <em id="acct-pro-discount">FÃ¼r Klausuren, lange Texte und Facharbeiten.</em>
+            </div>
+          </div>
+          <small>Plus und Pro gelten jeweils ein Jahr und verlÃ¤ngern sich nicht automatisch. Maximal eine gleichzeitige Anfrage pro Nutzer. Wochenreset montags um 00:00 Uhr (Los Angeles).</small>
+          <div class="account-plan-purchase">
+            <strong class="account-plan-lifetime">Jahresabo mit 12 Monaten Laufzeit Â· keine automatische VerlÃ¤ngerung</strong>
+            <strong>So aktivierst du Plus oder Pro</strong>
+            <ol>
+              <li>Stelle deine Anfrage Ã¼ber den Chat unter Einstellungen â†’ Support.</li>
+              <li>Die Zahlung und Freischaltung werden manuell mit dem Support vereinbart.</li>
+              <li>Der Admin schaltet den Tarif direkt frei oder stellt dir alternativ einen persÃ¶nlichen EinlÃ¶secode fÃ¼r ein Jahr aus.</li>
+            </ol>
+            <div class="account-plan-contact-actions">
+              <button class="account-plan-email" type="button" data-support-plan="plus" disabled>Plus anfragen</button>
+              <button class="account-plan-email" type="button" data-support-plan="pro" disabled>Pro anfragen</button>
+            </div>
+          </div>
+          <label class="account-marketing-consent">
+            <input id="acct-marketing-consent" type="checkbox">
+            <span>Ich mÃ¶chte gelegentlich uWrite-Angebote per E-Mail erhalten, sobald der Versand eingerichtet ist. Ich kann die Einwilligung jederzeit widerrufen.</span>
+          </label>
+          <p id="acct-marketing-message" class="account-plan-message" aria-live="polite"></p>
+          <form id="acct-redeem-form" class="account-plan-form">
+            <label for="acct-gift-code">PersÃ¶nlichen EinlÃ¶secode aktivieren</label>
+            <div class="account-plan-controls">
+              <input id="acct-gift-code" type="text" maxlength="32" autocomplete="off" placeholder="UW-XXXX-XXXX-XXXX-XXXX" required>
+              <button class="btn btn-p" type="submit">EinlÃ¶sen</button>
+            </div>
+            <p id="acct-plan-message" class="account-plan-message" aria-live="polite"></p>
+          </form>
+        </section>
+        <div class="smodal-row">
+          <button class="smodal-btn" onclick="signOutUser()" style="display:flex;align-items:center;gap:6px">
+            <i data-lucide="log-out" style="width:13px;height:13px"></i>Abmelden
+          </button>
+          <button id="account-resend-verify" class="smodal-btn" onclick="resendVerificationEmail()" style="display:none;align-items:center;gap:6px">
+            <i data-lucide="mail" style="width:13px;height:13px"></i>E-Mail bestÃ¤tigen
+          </button>
+        </div>
+        <div class="smodal-row">
+          <button class="smodal-btn danger" onclick="deleteAccount()" style="display:flex;align-items:center;gap:6px">
+            <i data-lucide="user-x" style="width:13px;height:13px"></i>Konto lÃ¶schen
+          </button>
+        </div>
+        <!-- Password change (email users only) -->
+        <div id="pw-change-section" style="display:none;flex-direction:column;gap:0">
+          <button id="account-password-reset-btn" class="smodal-btn" onclick="sendAccountPasswordReset()" style="display:flex;align-items:center;gap:6px">
+            <i data-lucide="key" style="width:13px;height:13px"></i><span id="account-password-reset-label">Passwort per E-Mail zurÃ¼cksetzen</span>
+          </button>
+        </div>
+
+        <div class="smodal-note">
+          Konto und Daten werden unwiderruflich gelÃ¶scht.
+        </div>
+      </div>
+
+      <!-- Logged out -->
+      <div id="account-section-logged-out" style="display:flex;flex-direction:column;gap:10px">
+        <div class="smodal-note">
+          Zeichen und Einstellungen auf allen GerÃ¤ten nutzen.
+        </div>
+        <button class="smodal-btn" onclick="closeSettings();openLoginModal()" style="display:flex;align-items:center;gap:8px">
+          <i data-lucide="log-in" style="width:13px;height:13px"></i>
+          Anmelden / Registrieren
+        </button>
+      </div>
+    </div>
+
+    <div class="smodal-sec settings-category" data-settings-page="support">
+      <div class="smodal-sec-title">Support</div>
+      <p class="settings-explanation">Schreib uns direkt hier. Nachrichten und Antworten erscheinen in diesem Verlauf und zusÃ¤tzlich per E-Mail.</p>
+      <div id="support-thread-logged-out" class="support-chat-signin" hidden>
+        <p>Melde dich an, um deinen Support-Verlauf zu sehen und Nachrichten zu schreiben.</p>
+        <button class="smodal-btn" type="button" onclick="closeSettings();openLoginModal()">Anmelden</button>
+      </div>
+      <section id="support-thread-user-view" class="account-support-chat" aria-labelledby="acct-support-thread-title" hidden>
+        <div class="account-support-chat-heading">
+          <div>
+            <strong id="acct-support-thread-title">uWrite Support</strong>
+            <small>Deine Unterhaltung</small>
+          </div>
+        </div>
+        <div id="acct-support-thread-messages" class="account-support-thread-messages" role="log" aria-live="polite" aria-relevant="additions"></div>
+        <form id="acct-support-thread-form" class="account-support-thread-form">
+          <div class="account-support-composer">
+            <i data-lucide="message-square" aria-hidden="true"></i>
+            <div class="account-support-composer-field">
+              <textarea id="acct-support-thread-message" maxlength="10000" rows="1" aria-label="Nachricht an den Support" placeholder="Nachricht schreiben …" required></textarea>
+              <span class="account-support-composer-placeholder" aria-hidden="true">Nachricht schreiben …</span>
+            </div>
+            <button class="btn btn-p" type="submit" disabled><span>Senden</span></button>
+          </div>
+          <input id="acct-support-thread-plan" type="hidden" value="">
+        </form>
+        <small class="account-support-limit-note">Zum Schutz vor Spam: max. 5 Nachrichten in 10 Minuten und 30 innerhalb von 24 Stunden.</small>
+      </section>
+      <a class="support-email-button" href="mailto:support.uwrite@gmail.com">Alternativ per E-Mail schreiben</a>
+      <small>E-Mails, die nicht zu dieser Unterhaltung gehÃ¶ren, erscheinen nicht im Chat-Verlauf.</small>
+    </div>
+
+    <!-- Footer -->
+    <div class="settings-footer" style="border-top:0.5px solid var(--ui-border);margin-top:8px;padding-top:14px;text-align:center;font-size:11px;color:var(--ink-soft);letter-spacing:0.02em">
+      <div id="app-version" class="settings-app-version" aria-live="polite">Version wird geladenâ€¦</div>
+      Erstellt von <strong style="color:var(--ink)">Can &#350;eng&#252;l</strong>
+    </div>
+  </div>
+</div>
+
+<!-- UNKNOWN CHAR MODAL -->
+<div id="unknown-modal">
+  <div class="umodal-inner">
+    <div class="umodal-title" style="display:flex;align-items:center;gap:7px"><i data-lucide="alert-triangle" style="width:18px;height:18px;flex-shrink:0;color:var(--warn)"></i>Unbekannte Zeichen erkannt</div>
+    <div class="umodal-body">Beim Rendern wurden Zeichen gefunden, fÃ¼r die noch keine Handschrift aufgenommen wurde. Sie werden derzeit Ã¼bersprungen:</div>
+    <div class="umodal-chars" id="umodal-char-list"></div>
+    <div class="setting-row">
+      <span id="unknown-remember-label">Auswahl merken â€“ nicht nochmal fragen</span>
+      <button type="button" class="switch-control" id="unknown-remember" role="switch" aria-labelledby="unknown-remember-label" aria-checked="false"></button>
+    </div>
+    <div class="umodal-btns">
+      <button class="btn btn-o" style="flex:1" onclick="handleUnknown('ignore')">Ignorieren</button>
+      <button class="btn btn-p" style="flex:1;display:flex;align-items:center;justify-content:center;gap:5px" onclick="handleUnknown('scan')"><i data-lucide="pen-line" style="width:12px;height:12px"></i>Einscannen</button>
+    </div>
+  </div>
+</div>
+
+<!-- FINGER-DRAW MODAL -->
+<div id="finger-modal" class="app-modal">
+  <div style="background:var(--paper-warm);border:0.5px solid var(--ui-border);border-radius:14px;padding:28px 24px;max-width:340px;width:90%;box-shadow:var(--shadow-lg);display:flex;flex-direction:column;gap:16px">
+    <div style="font-weight:700;font-size:15px;display:flex;align-items:center;gap:8px;color:var(--ink)">
+      <i data-lucide="hand" style="width:18px;height:18px;color:var(--accent)"></i>
+      Zeichnen mit dem Finger
+    </div>
+    <div style="font-size:13px;color:var(--ink-soft);line-height:1.5">
+      Soll das Zeichnen mit dem Finger auf ZeichenflÃ¤chen aktiviert werden?<br><br>
+      Diese Einstellung kann jederzeit unter <em>Einstellungen â†’ Eingabe</em> geÃ¤ndert werden.
+    </div>
+    <div style="display:flex;gap:10px;justify-content:flex-end">
+      <button class="btn btn-o" onclick="setFingerDraw(false)" style="font-size:13px">Nein, nur Pencil</button>
+      <button class="btn btn-p" onclick="setFingerDraw(true)" style="font-size:13px">Ja, aktivieren</button>
+    </div>
+  </div>
+</div>
+
+<!-- TUTORIAL MODAL -->
+<div id="tutorial-modal" class="welcome-overlay" role="dialog" aria-modal="true" aria-label="Willkommen bei uWrite">
+  <div class="welcome-card">
+    <!-- Content area -->
+    <div id="tut-content" class="welcome-content"></div>
+    <!-- Navigation -->
+    <div class="welcome-navigation">
+      <button class="btn btn-o welcome-skip" onclick="tutSkip()">Ãœberspringen</button>
+      <button id="tut-btn-next" class="btn btn-p" onclick="tutNext()">KurzfÃ¼hrung starten</button>
+    </div>
+  </div>
+</div>
+
+<div id="guided-tour" class="guided-tour" hidden aria-live="polite">
+  <div id="guided-tour-spotlight" class="guided-tour-spotlight" aria-hidden="true"></div>
+  <section id="guided-tour-card" class="guided-tour-card" role="dialog" aria-modal="true" aria-labelledby="guided-tour-title" aria-describedby="guided-tour-text" tabindex="-1">
+    <div id="guided-tour-count" class="guided-tour-count"></div>
+    <h2 id="guided-tour-title"></h2>
+    <p id="guided-tour-text"></p>
+    <div class="guided-tour-actions">
+      <button id="guided-tour-end" class="btn btn-o" type="button" onclick="finishGuidedTour()">Tour beenden</button>
+      <button id="guided-tour-prev" class="btn btn-o" type="button" onclick="guidedTourPrev()">â† ZurÃ¼ck</button>
+      <button id="guided-tour-next" class="btn btn-p" type="button" onclick="guidedTourNext()">Weiter</button>
+    </div>
+  </section>
+</div>
+
+<!-- LOGIN MODAL (multi-screen) -->
+<div id="login-modal">
+  <div class="login-card">
+
+    <section class="login-promo" aria-label="uWrite Vorteile">
+      <div class="login-brand">
+        <img src="../icons/logo-mark.png" alt="" width="56" height="66">
+        <span>uWrite</span>
+      </div>
+      <div class="login-promo-copy">
+        <div class="login-eyebrow">DEIN TEXT. DEINE HANDSCHRIFT.</div>
+        <h1>Schreib, wie du bist.</h1>
+        <p>Verwandle jeden Text in deine eigene digitale Handschrift. Einmal Buchstaben aufnehmen, danach sofort losschreiben.</p>
+      </div>
+      <div class="login-benefits">
+        <div class="login-benefit"><i data-lucide="pencil-line"></i><span><strong>Dein Schriftbild</strong><small>Aus deinen eigenen Zeichen erstellt</small></span></div>
+        <div class="login-benefit"><i data-lucide="file-down"></i><span><strong>Bereit zum Teilen</strong><small>Seiten als PDF, Bild oder GoodNotes exportieren</small></span></div>
+        <div class="login-benefit"><i data-lucide="cloud-sync"></i><span><strong>Auf jedem GerÃ¤t</strong><small>Mit Konto bleiben Schrift und Einstellungen synchron</small></span></div>
+      </div>
+      <div class="login-promo-foot">Kostenlos starten. Lokal weiterschreiben. Mit Konto sicher synchronisieren.</div>
+    </section>
+    <div class="login-panel">
+
+    <!-- â–¸ Screen 1: Provider picker -->
+    <div id="lms-pick" class="lm-screen">
+      <div>
+        <div class="login-title">Konto erstellen / Anmelden</div>
+        <div class="login-desc" style="margin-top:5px">Synchronisiere deine Handschrift kostenlos zwischen allen GerÃ¤ten.</div>
+      </div>
+      <div class="legacy-reward-note" role="note">
+        <div class="legacy-reward-brands" aria-label="MagicWrite zu uWrite">
+          <img src="../icons/magicwrite-logo.png" width="28" height="28" alt="MagicWrite">
+          <i data-lucide="arrow-right" aria-hidden="true"></i>
+          <img src="../icons/logo-mark.png" width="24" height="28" alt="uWrite">
+        </div>
+        <div class="legacy-reward-copy">
+          <strong>MagicWrite-Konto? Deine Belohnung wartet.</strong>
+          <span>Mit derselben best&auml;tigten E-Mail-Adresse anmelden und 7 Tage uMate Plus als Dankesch&ouml;n erhalten.</span>
+        </div>
+      </div>
+      <button class="login-google-btn" onclick="signInWithGoogle()">
+        <svg class="login-google-icon" viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>
+        Mit Google anmelden
+      </button>
+      <div class="lm-divider">oder</div>
+      <button class="lm-action-btn" style="background:var(--paper);color:var(--ink);border:0.5px solid var(--ui-border2);box-shadow:0 1px 4px rgba(0,0,0,0.09);font-weight:500" onclick="loginScreen('login')">
+        Mit E-Mail anmelden
+      </button>
+      <div class="lm-switch-row">
+        Noch kein Konto?
+        <button class="lm-link" onclick="loginScreen('register')">Jetzt registrieren</button>
+      </div>
+      <button class="login-skip" onclick="closeLoginModal()">Ohne Konto fortfahren</button>
+    </div>
+
+    <!-- â–¸ Screen 2: Email Login -->
+    <div id="lms-login" class="lm-screen" style="display:none">
+      <div style="display:flex;flex-direction:column;gap:4px">
+        <button class="lm-back" onclick="loginScreen('pick')">â† ZurÃ¼ck</button>
+        <div class="login-title">Anmelden</div>
+      </div>
+      <div class="lm-input-group">
+        <input class="lm-input" id="li-email" type="email" placeholder="E-Mail-Adresse" autocomplete="email" oninput="lmClearError('li')">
+        <div class="lm-input-wrap">
+          <input class="lm-input" id="li-pw" type="password" placeholder="Passwort" autocomplete="current-password" oninput="lmClearError('li')" onkeydown="if(event.key==='Enter')signInWithEmail()">
+          <button class="lm-pw-toggle" type="button" onclick="lmTogglePw('li-pw',this)" tabindex="-1">
+            <i data-lucide="eye" style="width:15px;height:15px"></i>
+          </button>
+        </div>
+        <div class="lm-error-msg" id="li-err"></div>
+      </div>
+      <div style="text-align:right;margin-top:-6px">
+        <button class="lm-link" onclick="loginScreen('reset')">Passwort vergessen?</button>
+      </div>
+      <button class="lm-action-btn" id="li-btn" onclick="signInWithEmail()">Anmelden</button>
+      <div class="lm-switch-row">
+        Noch kein Konto?
+        <button class="lm-link" onclick="loginScreen('register')">Jetzt registrieren</button>
+      </div>
+    </div>
+
+    <!-- â–¸ Screen 3: Email Register -->
+    <div id="lms-register" class="lm-screen" style="display:none">
+      <div style="display:flex;flex-direction:column;gap:4px">
+        <button class="lm-back" onclick="loginScreen('pick')">â† ZurÃ¼ck</button>
+        <div class="login-title">Registrieren</div>
+      </div>
+      <div class="lm-input-group">
+        <input class="lm-input" id="re-email" type="email" placeholder="E-Mail-Adresse" autocomplete="email" oninput="lmClearError('re')">
+        <div class="lm-input-wrap">
+          <input class="lm-input" id="re-pw" type="password" placeholder="Passwort (min. 6 Zeichen)" autocomplete="new-password" oninput="lmClearError('re')">
+          <button class="lm-pw-toggle" type="button" onclick="lmTogglePw('re-pw',this)" tabindex="-1">
+            <i data-lucide="eye" style="width:15px;height:15px"></i>
+          </button>
+        </div>
+        <div class="lm-input-wrap">
+          <input class="lm-input" id="re-pw2" type="password" placeholder="Passwort bestÃ¤tigen" autocomplete="new-password" oninput="lmClearError('re')" onkeydown="if(event.key==='Enter')registerWithEmail()">
+          <button class="lm-pw-toggle" type="button" onclick="lmTogglePw('re-pw2',this)" tabindex="-1">
+            <i data-lucide="eye" style="width:15px;height:15px"></i>
+          </button>
+        </div>
+        <div class="lm-error-msg" id="re-err"></div>
+      </div>
+      <button class="lm-action-btn" id="re-btn" onclick="registerWithEmail()">Konto erstellen</button>
+      <div class="lm-switch-row">
+        Bereits ein Konto?
+        <button class="lm-link" onclick="loginScreen('login')">Anmelden</button>
+      </div>
+    </div>
+
+    <!-- â–¸ Screen 4: Password Reset -->
+    <div id="lms-reset" class="lm-screen" style="display:none">
+      <div style="display:flex;flex-direction:column;gap:4px">
+        <button class="lm-back" onclick="loginScreen('login')">â† ZurÃ¼ck</button>
+        <div class="login-title">Passwort zurÃ¼cksetzen</div>
+        <div class="login-desc" style="margin-top:4px">Gib deine E-Mail-Adresse ein. Du erhÃ¤ltst einen Link zum ZurÃ¼cksetzen deines Passworts.</div>
+      </div>
+      <div class="lm-input-group">
+        <input class="lm-input" id="rs-email" type="email" placeholder="E-Mail-Adresse" autocomplete="email" oninput="lmClearError('rs')" onkeydown="if(event.key==='Enter')sendPasswordReset()">
+        <div class="lm-error-msg" id="rs-err"></div>
+      </div>
+      <button class="lm-action-btn" id="rs-btn" onclick="sendPasswordReset()">Link senden</button>
+    </div>
+
+    <!-- â–¸ Screen 5: Verify email (after registration) -->
+    <div id="lms-verify" class="lm-screen" style="display:none">
+      <div class="lm-verify-icon"><i data-lucide="mail" style="width:40px;height:40px;color:var(--accent)"></i></div>
+      <div>
+        <div class="login-title">E-Mail bestÃ¤tigen</div>
+        <div class="login-desc" style="margin-top:6px">Wir haben dir eine BestÃ¤tigungs-E-Mail geschickt an:<br>
+          <b id="verify-email-addr" style="color:var(--ink)"></b><br><br>
+          Klicke auf den Link in der E-Mail und lade diese Seite danach neu.
+        </div>
+      </div>
+      <button class="lm-action-btn" onclick="checkVerificationStatus()">Ich habe bestÃ¤tigt â†’ Weiter</button>
+      <div class="lm-switch-row">
+        Keine E-Mail erhalten?
+        <button class="lm-link" onclick="resendVerificationEmail()">Erneut senden</button>
+      </div>
+      <button class="lm-back" style="align-self:center;margin-top:2px" onclick="loginScreen('pick');fbAuth.signOut()">â† Andere Methode wÃ¤hlen</button>
+    </div>
+    </div>
+  </div>
+</div>
+
+<!-- STORAGE LIMIT MODAL -->
+<div id="limit-modal">
+  <div class="reauth-card">
+    <div class="reauth-title" style="display:flex;align-items:center;gap:8px"><i data-lucide="alert-triangle" style="width:18px;height:18px;flex-shrink:0;color:var(--warn)"></i>Speicherplatz voll</div>
+    <div class="reauth-desc">Der Cloud-Speicher fÃ¼r deine Schriftdatenbank ist voll (1&thinsp;MB). Exportiere deine Zeichen als Sicherung oder lÃ¶sche einzelne Varianten, um Platz zu schaffen.</div>
+    <div style="display:flex;gap:8px;margin-top:4px">
+      <button class="btn btn-o" style="flex:1" onclick="document.getElementById('limit-modal').classList.remove('open')">SchlieÃŸen</button>
+      <button class="btn" style="flex:1;background:var(--accent);color:#fff;font-weight:600" onclick="document.getElementById('limit-modal').classList.remove('open');exportGlyphs()"><i data-lucide="download" style="width:12px;height:12px"></i> Exportieren</button>
+    </div>
+  </div>
+</div>
+
+<!-- MERGE CHOICE MODAL (shown on first login when local glyphs exist) -->
+<div id="merge-modal">
+  <div class="merge-card">
+    <div class="merge-title">Zeichen-Konflikt</div>
+    <div class="merge-desc" id="merge-context">Lokal und im Konto gibt es unterschiedliche Zeichen-Sets.</div>
+    <div class="merge-counts">
+      <div class="merge-count-box">
+        <div class="merge-count-label">Lokal</div>
+        <div class="merge-count-num" id="merge-local-count">0</div>
+        <div class="merge-count-sub">Zeichen auf diesem GerÃ¤t</div>
+      </div>
+      <div class="merge-count-box">
+        <div class="merge-count-label">Konto</div>
+        <div class="merge-count-num" id="merge-cloud-count">0</div>
+        <div class="merge-count-sub">Zeichen im Account</div>
+      </div>
+    </div>
+    <div class="merge-btns">
+      <button class="merge-btn primary" onclick="mergeCombine()">
+        ZusammenfÃ¼hren
+        <span class="merge-btn-sub">Lokale und Konto-Zeichen werden kombiniert. Bei Ãœberschneidungen bleiben lokale Varianten erhalten.</span>
+      </button>
+      <button class="merge-btn" onclick="mergeUseCloud()">
+        Konto laden
+        <span class="merge-btn-sub">Lokale Zeichen werden verworfen und durch die des Kontos ersetzt.</span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- RE-AUTH MODAL (for email/password delete account) -->
+<div id="reauth-modal">
+  <div class="reauth-card">
+    <div class="reauth-title">SicherheitsbestÃ¤tigung</div>
+    <div class="reauth-desc">Zur Sicherheit musst du dein Passwort erneut eingeben, bevor das Konto gelÃ¶scht werden kann.</div>
+    <div class="lm-input-wrap">
+      <input class="lm-input" id="reauth-pw" type="password" placeholder="Dein Passwort" autocomplete="current-password" onkeydown="if(event.key==='Enter')reauthAndDelete()">
+      <button class="lm-pw-toggle" type="button" onclick="lmTogglePw('reauth-pw',this)" tabindex="-1">
+        <i data-lucide="eye" style="width:15px;height:15px"></i>
+      </button>
+    </div>
+    <div class="lm-error-msg" id="reauth-err"></div>
+    <div style="display:flex;gap:8px;margin-top:4px">
+      <button class="btn btn-o" style="flex:1" onclick="closeReauthModal()">Abbrechen</button>
+      <button class="btn" style="flex:1;background:var(--destructive);color:#fff;font-weight:600" onclick="reauthAndDelete()">Konto lÃ¶schen</button>
+    </div>
+  </div>
+</div>
+
+<!-- IMPORT PREVIEW MODAL -->
+<!-- PAGE EXPORT MODAL -->
+<div id="page-export-modal">
+  <div class="pexp-card" role="dialog" aria-modal="true" aria-labelledby="pexp-title">
+    <div class="pexp-head">
+      <div>
+        <span class="pexp-title" id="pexp-title">Seiten manuell exportieren</span>
+        <p class="pexp-hint">Ziehe das Bild direkt in eine andere App. Auf dem iPad das Bild gedrÃ¼ckt halten und ziehen.</p>
+      </div>
+      <button class="smodal-close" onclick="closePageExportModal()" title="SchlieÃŸen">
+        <i data-lucide="x" style="width:15px;height:15px"></i>
+      </button>
+    </div>
+    <div class="pexp-note">Transparente Handschrift ohne Papierhintergrund</div>
+    <div class="pexp-grid" id="pexp-grid"></div>
+  </div>
+</div>
+
+<div id="import-modal">
+  <div class="import-card">
+    <div class="import-title">Import-Vorschau</div>
+    <div class="import-subtitle">
+      <span id="import-found-count">0</span> Zeichen in der Datei gefunden â€“ wÃ¤hle aus, welche importiert werden sollen.
+    </div>
+    <div class="import-sel-row">
+      <button class="import-sel-btn" onclick="selectAllImport(true)">Alle auswÃ¤hlen</button>
+      <button class="import-sel-btn" onclick="selectAllImport(false)">Keine</button>
+      <button class="import-sel-btn" onclick="selectNonExistingImport()">Nur neue</button>
+    </div>
+    <div class="import-grid-wrap" id="import-preview-grid"></div>
+    <div class="import-btns">
+      <button class="btn btn-o" style="flex:1" onclick="closeImportModal()">Abbrechen</button>
+      <button class="btn btn-p" style="flex:1;display:flex;align-items:center;justify-content:center;gap:5px" onclick="doImport()">
+        <i data-lucide="download" style="width:12px;height:12px"></i>Importieren
+      </button>
+    </div>
+  </div>
+</div>
+
+<div id="toolbar-format-panel" class="toolbar-format-panel" role="dialog" aria-labelledby="fmt-picker-title" hidden>
+  <div class="toolbar-format-content">
+    <div class="smodal-hd">
+      <div class="smodal-title" id="fmt-picker-title">Papierformat</div>
+    </div>
+
+    <div class="fmt-orientation-tabs global-color-tabs" role="tablist" aria-label="Seitenausrichtung">
+      <button id="fmt-ori-port" class="global-color-tab" type="button" role="tab" data-format-orientation="portrait" aria-selected="true">Hochformat</button>
+      <button id="fmt-ori-land" class="global-color-tab" type="button" role="tab" data-format-orientation="landscape" aria-selected="false" tabindex="-1">Querformat</button>
+    </div>
+
+    <div class="fmt-select-wrap">
+      <div id="fmt-grid" class="fmt-select-options" role="listbox" aria-label="Papierformat"></div>
+    </div>
+
+    <div id="fmt-custom-sec" class="fmt-custom-sec" hidden>
+      <div class="smodal-sec-title">Benutzerdefinierte GrÃ¶ÃŸe</div>
+      <label class="fmt-custom-dimension">
+        <span>Breite</span>
+        <input id="fmt-custom-w" type="number" min="50" max="2400" value="595" class="fmt-custom-input" oninput="buildFmtGrid()">
+        <span>pt</span>
+      </label>
+      <span class="fmt-custom-times" aria-hidden="true">Ã—</span>
+      <label class="fmt-custom-dimension">
+        <span>HÃ¶he</span>
+        <input id="fmt-custom-h" type="number" min="50" max="2400" value="842" class="fmt-custom-input" oninput="buildFmtGrid()">
+        <span>pt</span>
+      </label>
+    </div>
+
+    <div class="smodal-sec">
+      <div style="display:flex;gap:8px">
+        <button class="btn btn-o" onclick="confirmPageFormat(false)" style="flex:1;justify-content:center;font-size:13px">
+          <i data-lucide="check" style="width:13px;height:13px"></i> Ãœbernehmen
+        </button>
+        <button class="btn btn-o" onclick="confirmPageFormat(true)" style="flex:1;justify-content:center;font-size:13px">
+          <i data-lucide="star" style="width:13px;height:13px"></i> Als Standard festlegen
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<dialog id="migration-reward-dialog" class="glass-dialog" aria-labelledby="migration-reward-title" aria-describedby="migration-reward-description">
+  <div class="glass-dialog-content">
+    <div class="glass-dialog-icon migration-reward-icon"><i data-lucide="gift"></i></div>
+    <div>
+      <h2 id="migration-reward-title">Danke, dass du zu uWrite gewechselt bist!</h2>
+      <p id="migration-reward-description">Als Dankeschön für deinen Wechsel von MagicWrite sind 7 Tage uMate Plus für dich freigeschaltet. Die Details schicken wir dir auch per E-Mail.</p>
+    </div>
+    <div class="glass-dialog-actions">
+      <button id="migration-reward-close" class="btn btn-p" type="button">Los geht's</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="umate-rename-dialog" class="glass-dialog" aria-labelledby="umate-rename-title" aria-describedby="umate-rename-description">
+  <div class="glass-dialog-content">
+    <div class="glass-dialog-icon umate-rename-icon"><i data-lucide="pencil"></i></div>
+    <div>
+      <h2 id="umate-rename-title">Chat umbenennen</h2>
+      <p id="umate-rename-description">WÃ¤hle einen Namen fÃ¼r diesen Chat und seine Heftseiten.</p>
+    </div>
+    <label class="umate-rename-label" for="umate-rename-input">Chatname</label>
+    <input id="umate-rename-input" class="umate-rename-input" type="text" maxlength="80" autocomplete="off">
+    <div class="glass-dialog-actions">
+      <button id="umate-rename-cancel" class="btn btn-o" type="button">Abbrechen</button>
+      <button id="umate-rename-save" class="btn btn-p" type="button">Speichern</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="clear-doc-dialog" class="glass-dialog" aria-labelledby="clear-doc-title" aria-describedby="clear-doc-description">
+  <div class="glass-dialog-content">
+    <div class="glass-dialog-icon"><i data-lucide="trash-2"></i></div>
+    <div>
+      <h2 id="clear-doc-title">Text lÃ¶schen?</h2>
+      <p id="clear-doc-description">Der eingegebene Text und die Handschrift auf diesem GerÃ¤t werden entfernt. Deine Zeichenbibliothek, Einstellungen, dein Konto und Clouddaten bleiben erhalten.</p>
+    </div>
+    <div class="glass-dialog-actions">
+      <button id="clear-doc-cancel" class="btn btn-o" type="button" autofocus>Abbrechen</button>
+      <button id="clear-doc-confirm" class="btn btn-danger" type="button"><i data-lucide="trash-2"></i>EndgÃ¼ltig lÃ¶schen</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- PWA: register service worker for offline/installable use -->
+
+
+<!-- PWA: block native pinch/double-tap zoom everywhere except the document
+     page canvas (#doc-scroll), which has its own built-in zoom. iOS Safari
+     ignores the viewport "user-scalable=no" hint for accessibility reasons,
+     so it has to be stopped at the gesture-event level instead. -->
+
+
+<!-- Export dropdown â€“ lives at body level so header overflow cannot clip it -->
+<div class="exp-menu" id="exp-menu" style="display:none">
+  <button class="exp-item" onclick="closeExportMenu();exportGoodNotesInk()">
+    <img class="goodnotes-export-icon" src="../icons/goodnotes-app-icon.jpg" width="20" height="20" alt="">
+    <span>GoodNotes</span>
+  </button>
+  <button class="exp-item" onclick="closeExportMenu();exportPDF()">
+    <i data-lucide="file-text" aria-hidden="true"></i><span>PDF</span>
+  </button>
+  <button class="exp-item" onclick="closeExportMenu();exportPNG()">
+    <i data-lucide="image" aria-hidden="true"></i><span>Bild</span>
+  </button>
+  <button class="exp-item" onclick="openPageExportModal()">
+    <i data-lucide="layers" aria-hidden="true"></i><span>Manuell</span>
+  </button>
+</div>
+
+<!-- PWA INSTALL MODAL -->
+<div id="pwa-install-modal">
+  <div class="pwa-card">
+    <!-- Logo -->
+    <div class="login-logo">
+      <img class="logo-mark" src="../icons/logo-mark.png" alt="" width="26" height="31">
+      <span class="logo-word">uWrite</span>
+    </div>
+
+    <!-- Title + subtitle -->
+    <div>
+      <div class="login-title" style="margin-bottom:5px">Als App installieren</div>
+      <div class="login-desc">FÃ¼ge uWrite deinem Home-Bildschirm hinzu â€“ kostenlos &amp; in Sekunden.</div>
+    </div>
+
+    <!-- Benefits -->
+    <div class="pwa-benefits">
+      <div class="pwa-benefit-row">
+        <div class="pwa-benefit-icon"><i data-lucide="wifi" style="width:20px;height:20px"></i></div>
+        <span>Auch <strong>offline</strong> nutzbar â€“ kein Internet nÃ¶tig</span>
+      </div>
+      <div class="pwa-benefit-row">
+        <div class="pwa-benefit-icon"><i data-lucide="layout-grid" style="width:20px;height:20px"></i></div>
+        <span>Direkt vom Home-Bildschirm Ã¶ffnen</span>
+      </div>
+      <div class="pwa-benefit-row">
+        <div class="pwa-benefit-icon"><i data-lucide="maximize" style="width:20px;height:20px"></i></div>
+        <span>Vollbild ohne Browser-Leiste</span>
+      </div>
+    </div>
+
+    <!-- iOS panel -->
+    <div id="pwa-ios-panel" style="display:none">
+      <div class="login-desc" style="text-align:left;margin-bottom:12px;font-size:12px">
+        In 3 Schritten zum Home-Bildschirm hinzufÃ¼gen:
+      </div>
+      <div class="pwa-steps">
+        <div class="pwa-step">
+          <div class="pwa-step-num">1</div>
+          <div>Tippe auf das <strong>Teilen-Symbol</strong>
+            <svg style="display:inline-block;vertical-align:-3px;margin:0 2px" width="14" height="16" viewBox="0 0 14 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M7 10V1M4 4l3-3 3 3M1 11v3a1 1 0 001 1h10a1 1 0 001-1v-3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            in der Safari-MenÃ¼leiste
+          </div>
+        </div>
+        <div class="pwa-step">
+          <div class="pwa-step-num">2</div>
+          <div>Scrolle und wÃ¤hle <strong>â€žZum Home-Bildschirm"</strong></div>
+        </div>
+        <div class="pwa-step">
+          <div class="pwa-step-num">3</div>
+          <div>Tippe oben rechts auf <strong>â€žHinzufÃ¼gen"</strong></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Android / Desktop panel -->
+    <div id="pwa-prompt-panel" style="display:none">
+      <button id="pwa-install-btn" onclick="doInstallPWA()">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M12 3v13M7 11l5 5 5-5M3 18v1a2 2 0 002 2h14a2 2 0 002-2v-1" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        App installieren
+      </button>
+    </div>
+
+    <button class="login-skip" onclick="dismissInstallModal()">Nicht jetzt</button>
+  </div>
+  <div class="pwa-share-pointer" aria-hidden="true"><i data-lucide="arrow-up-right"></i></div>
+</div>
+
+<!-- User menu dropdown â€“ lives at body level so header overflow cannot clip it -->
+<div class="user-menu-dropdown" id="user-menu-dropdown" style="display:none">
+  <button class="user-menu-item" onclick="closeUserMenu();openSettings(true)">
+    <i data-lucide="user-round" style="width:13px;height:13px"></i>Konto verwalten
+  </button>
+  <button class="user-menu-item danger" onclick="closeUserMenu();signOutUser()">
+    <i data-lucide="log-out" style="width:13px;height:13px"></i>Abmelden
+  </button>
+</div>
+
+
+
+<script src="../js/i18n.js"></script>
+<script type="module" src="../js/main.js"></script>
+<script type="module" src="../js/umate.js"></script>
+<script type="module" src="../js/umate-text-tools.js"></script>
+</body>
+</html>
