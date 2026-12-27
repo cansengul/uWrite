@@ -634,6 +634,7 @@ function tutSkip(){
   const m = document.getElementById('tutorial-modal');
   if(_guidedTourFinishing||(_guidedTourBackgroundLocked&&_guidedTourLockSurface!==m)) return;
   if(m) m.classList.remove('open');
+  localStorage.setItem('mw-tutorial-done','1');
   if(!localStorage.getItem('mw-tutorial-dismissed')){
     localStorage.setItem('mw-tutorial-dismissed','1');
   }else{

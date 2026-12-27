@@ -5,6 +5,12 @@ User-visible changes to uWrite.
 ## [Unreleased]
 
 
+## [1.6.5] - 2026-12-27
+
+### Fixed
+- Show the install prompt after skipping the welcome tutorial.
+- Keep the welcome dialog dismissed after the user skips it.
+
 ## [1.6.4] - 2026-12-27
 
 ### Fixed
