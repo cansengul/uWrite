@@ -4,6 +4,9 @@ User-visible changes to uWrite.
 
 ## [Unreleased]
 
+
+## [1.6.3] - 2026-12-27
+
 ### Changed
 - Align the account avatar and label to the left in the account pill and loading skeleton, and style the skeleton avatar to match the sync ring.
 - Center the account name beside the avatar and refine the round avatar skeleton.
@@ -11,6 +14,7 @@ User-visible changes to uWrite.
 
 ### Fixed
 - Ensure deleting an account manually also removes its associated support conversations.
+- Keep unverified accounts blocked and automatically detect email verification after a page reload.
 
 ## [1.6.2] - 2026-12-27
 

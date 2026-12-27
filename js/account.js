@@ -289,27 +289,52 @@ function initFirebase(){
     fbAuth.onAuthStateChanged(async user => {
       fbUser = user;
       authStateResolved = true;
+      const isEmailUser = isEmailPasswordUser(user);
+      const wasEmailVerified = Boolean(user?.emailVerified);
+      if(isEmailUser && !wasEmailVerified){
+        openVerifyRequiredModal();
+        startEmailVerificationPolling();
+        setSyncStatus('idle');
+      }
       if(user) cacheAuthProfile(user);
       else if(deviceIsOnline) clearCachedAuthProfile();
       updateAuthUI(user);
       updateAccountSection();
       window.dispatchEvent(new Event('uwrite-auth-change'));
       if(user){
-        // Reload to get fresh emailVerified status
-        try{ await user.reload(); fbUser = fbAuth.currentUser; }catch(_){}
-        const isEmailUser = user.providerData.some(p => p.providerId === 'password');
-        if(isEmailUser && !fbAuth.currentUser?.emailVerified){
-          // Block DB – show verification modal
-          openVerifyRequiredModal();
-          setSyncStatus('idle');
-        } else {
-          closeVerifyRequiredModal();
-          // MUST await: subscribeToFirebase fires immediately on attach and would
-          // overwrite pending local changes before the merge modal can appear.
-          await loadFromFirebase();
-          subscribeToFirebase();
+        if(isEmailUser){
+          try{
+            await user.reload();
+            fbUser = fbAuth.currentUser;
+          }catch(error){
+            console.error('uWrite: E-Mail-Verifizierungsstatus konnte nicht aktualisiert werden.', error);
+          }
         }
+        if(isEmailUser && !fbAuth.currentUser?.emailVerified){
+          openVerifyRequiredModal();
+          startEmailVerificationPolling();
+          setSyncStatus('idle');
+          return;
+        }
+        if(isEmailUser && !wasEmailVerified){
+          try{
+            await fbUser.getIdToken(true);
+          }catch(error){
+            console.error('uWrite: Verifizierungsstatus konnte nicht aktiviert werden.', error);
+            openVerifyRequiredModal();
+            startEmailVerificationPolling();
+            setSyncStatus('idle');
+            return;
+          }
+        }
+        stopEmailVerificationPolling();
+        closeVerifyRequiredModal();
+        // MUST await: subscribeToFirebase fires immediately on attach and would
+        // overwrite pending local changes before the merge modal can appear.
+        await loadFromFirebase();
+        subscribeToFirebase();
       } else {
+        stopEmailVerificationPolling();
         unsubscribeFromFirebase();
         closeVerifyRequiredModal();
         setSyncStatus('idle');
@@ -328,6 +353,25 @@ function initFirebase(){
   }catch(err){
     console.error('Firebase Initialisierung fehlgeschlagen:', err);
   }
+}
+
+let emailVerificationPollTimer = null;
+function isEmailPasswordUser(user){
+  return Boolean(user?.providerData?.some(provider => provider.providerId === 'password'));
+}
+function startEmailVerificationPolling(){
+  if(emailVerificationPollTimer !== null) return;
+  emailVerificationPollTimer = window.setInterval(() => {
+    if(document.visibilityState === 'hidden') return;
+    const loginModal = document.getElementById('login-modal');
+    if(loginModal?.classList.contains('open')) return checkVerificationStatus(true);
+    return checkVerificationAndLoad(true);
+  }, 10000);
+}
+function stopEmailVerificationPolling(){
+  if(emailVerificationPollTimer === null) return;
+  window.clearInterval(emailVerificationPollTimer);
+  emailVerificationPollTimer = null;
 }
 
 // ── SYNC STATUS BADGE ──────────────────────────────────────
@@ -620,6 +664,10 @@ async function sendAccountPasswordReset(){
 
 // ── SIGN OUT ───────────────────────────────────────────────
 async function signOutUser(){
+  if(isEmailPasswordUser(fbUser) && !fbUser.emailVerified){
+    await confirmSignOut();
+    return;
+  }
   const modal=document.getElementById('logout-confirm-modal');
   if(modal&&!modal.classList.contains('open')){
     modal.classList.add('open');
@@ -837,26 +885,8 @@ async function sendPasswordReset(){
 }
 
 // ── EMAIL VERIFICATION ─────────────────────────────────────
-async function checkVerificationStatus(){
-  if(!fbUser) return;
-  try{
-    await fbUser.reload();
-    fbUser = fbAuth.currentUser;
-    if(fbUser?.emailVerified){
-      // Force token refresh so Firebase rules see email_verified:true immediately
-      await fbUser.getIdToken(true);
-      closeLoginModal();
-      closeVerifyRequiredModal();
-      showToast('E-Mail bestätigt ✓ Willkommen!');
-      // Now allowed to access DB
-      loadFromFirebase();
-      subscribeToFirebase();
-    } else {
-      showToast('E-Mail noch nicht bestätigt – bitte Link in der E-Mail anklicken');
-    }
-  }catch(err){
-    showToast('Fehler beim Prüfen: ' + (err.message || err.code));
-  }
+async function checkVerificationStatus(silent = false){
+  await refreshEmailVerification(true, silent);
 }
 
 // ── VERIFY REQUIRED MODAL ──────────────────────────────────
@@ -872,30 +902,44 @@ function openVerifyRequiredModal(){
   if(emailEl && fbUser) emailEl.textContent = fbUser.email || '';
   modal.classList.add('open');
   if(window.lucide) lucide.createIcons();
+  modal.querySelector('button')?.focus();
 }
 function closeVerifyRequiredModal(){
+  if(isEmailPasswordUser(fbUser) && !fbUser.emailVerified) return;
+  stopEmailVerificationPolling();
   const modal = document.getElementById('verify-required-modal');
   if(modal) modal.classList.remove('open');
 }
-async function checkVerificationAndLoad(){
-  if(!fbUser) return;
+async function refreshEmailVerification(isLoginFlow, silent = false){
+  if(!fbUser || verificationCheckInProgress) return;
+  verificationCheckInProgress = true;
   try{
-    await fbUser.reload();
+    await fbAuth.currentUser.reload();
     fbUser = fbAuth.currentUser;
     if(fbUser?.emailVerified){
-      // Force token refresh so Firebase rules see email_verified:true immediately
       await fbUser.getIdToken(true);
+      stopEmailVerificationPolling();
+      closeLoginModal();
       closeVerifyRequiredModal();
-      showToast('E-Mail bestätigt ✓ Daten werden geladen…');
       updateAccountSection();
-      loadFromFirebase();
+      await loadFromFirebase();
       subscribeToFirebase();
+      if(!silent) showToast(isLoginFlow ? 'E-Mail bestätigt ✓ Willkommen!' : 'E-Mail bestätigt ✓ Daten werden geladen…');
     } else {
-      showToast('E-Mail noch nicht bestätigt – bitte Link im Posteingang anklicken');
+      openVerifyRequiredModal();
+      startEmailVerificationPolling();
+      if(!silent) showToast('E-Mail noch nicht bestätigt – bitte Link im Posteingang anklicken');
     }
   }catch(err){
-    showToast('Fehler beim Prüfen: ' + (err.message || err.code));
+    console.error('uWrite: E-Mail-Verifizierung konnte nicht geprüft werden.', err);
+    if(!silent) showToast('Fehler beim Prüfen: ' + (err.message || err.code));
+  }finally{
+    verificationCheckInProgress = false;
   }
+}
+let verificationCheckInProgress = false;
+async function checkVerificationAndLoad(silent = false){
+  await refreshEmailVerification(false, silent);
 }
 async function resendVerificationEmailModal(){
   if(!fbUser) return;
