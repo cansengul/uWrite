@@ -231,7 +231,7 @@ async function resumeMagicWriteTransferIntent(user=fbAuth?.currentUser){
     }
     if(localPending){
       await updateCloudMagicWriteTransferIntent(user,true);
-      localStorage.removeItem(MAGICWRITE_TRANSFER_INTENT_STORAGE_KEY);
+      localStorage.removeItem('uwrite-magicwrite-transfer-intent');
       localPending=false;
       if(magicWriteTransferIntentOpenedUid!==user.uid){
         magicWriteTransferIntentOpenedUid=user.uid;
@@ -335,7 +335,7 @@ async function resumeApprovedMagicWriteTransfer(targetUser=fbAuth?.currentUser){
   }catch(error){
     console.error('MagicWrite-Übertragung fehlgeschlagen.',error);
     localStorage.removeItem(MAGICWRITE_TRANSFER_STORAGE_KEY);
-    localStorage.removeItem(MAGICWRITE_TRANSFER_INTENT_STORAGE_KEY);
+    localStorage.removeItem('uwrite-magicwrite-transfer-intent');
     magicWriteTransferIntentOpenedUid='';
     updateMagicWriteTransferSection();
     showToast(error?.message||'Die MagicWrite-Übertragung konnte nicht abgeschlossen werden.');
