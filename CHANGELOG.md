@@ -6,6 +6,7 @@ User-visible changes to uWrite.
 
 - Prevent the completed MagicWrite transfer overlay from returning after a reload.
 - Ignore stale local transfer state once the account no longer has a pending transfer.
+- Reset a failed transfer so a fresh confirmation code can be requested instead of leaving the resume state behind.
 
 ## [1.6.3] - 2026-12-27
 

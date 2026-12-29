@@ -334,6 +334,10 @@ async function resumeApprovedMagicWriteTransfer(targetUser=fbAuth?.currentUser){
     showToast(window.translateAppText?.('Deine MagicWrite-Daten wurden zu uWrite übertragen.')||'Deine MagicWrite-Daten wurden zu uWrite übertragen.');
   }catch(error){
     console.error('MagicWrite-Übertragung fehlgeschlagen.',error);
+    localStorage.removeItem(MAGICWRITE_TRANSFER_STORAGE_KEY);
+    localStorage.removeItem(MAGICWRITE_TRANSFER_INTENT_STORAGE_KEY);
+    magicWriteTransferIntentOpenedUid='';
+    updateMagicWriteTransferSection();
     showToast(error?.message||'Die MagicWrite-Übertragung konnte nicht abgeschlossen werden.');
   }finally{
     hideMagicWriteTransferProgress();
