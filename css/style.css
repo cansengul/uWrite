@@ -1626,6 +1626,12 @@ body{background:var(--ui-bg)}
 .glass-dialog-icon svg{width:22px;height:22px}
 .glass-dialog h2{font-size:18px;font-weight:650;color:var(--ink);margin-bottom:7px}
 .glass-dialog p{font-size:13px;line-height:1.6;color:var(--ink-soft)}
+.plan-welcome-features{
+  display:grid;gap:7px;width:100%;margin:0;padding:12px 14px 12px 30px;
+  border:1px solid var(--ui-border);border-radius:14px;background:var(--accent-lt);
+  color:var(--ink-soft);font-size:12px;line-height:1.45;text-align:left;
+}
+.plan-welcome-features li::marker{color:var(--accent)}
 .glass-dialog-actions{display:flex;width:100%;gap:9px;margin-top:3px}
 .glass-dialog-actions button{flex:1;min-height:44px}
 

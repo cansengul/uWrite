@@ -15,6 +15,7 @@ const PDFLIB_URL='https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js';
 let PAGE_W=607, PAGE_H=784; // GoodNotes Standard portrait default (455×588pt @ 96dpi)
 let pagesData=[], curPageIdx=0, currentLin='gn-lined';
 let showRedMargin=true;
+let realisticHandwriting=true;
 const PAPER_TEMPLATE_MODE_KEY='mw-paper-template-mode';
 
 function getPaperTemplateMode(){
@@ -252,7 +253,7 @@ function setShowRedMargin(enabled){
   pagesData.forEach(p=>drawLin(p.bgCtx,PAGE_W,PAGE_H,currentLin));
   engine.cfg.marginT=66;
   _snapTextToFormatGrid();
-  saveSettingsLocal();
+  saveSettings();
   schedRender();
 }
 
@@ -691,7 +692,41 @@ function onFsChange(v){
   if(_snapLineHpx>0) _snapTextToFormatGrid({updateMargins:false});
   schedRender();
 }
-function onJitChange(v){document.getElementById('jit-val').textContent=parseFloat(v).toFixed(1);schedRender()}
+function onJitChange(v){
+  const enabled=parseFloat(v)>0;
+  const slider=document.getElementById('jit-sl');
+  if(slider)slider.value=enabled?'1':'0';
+  const label=document.getElementById('jit-val');
+  if(label)label.textContent=enabled?'1.0':'0.0';
+  realisticHandwriting=enabled;
+  document.getElementById('realwrite-toolbar-btn')?.classList.toggle('is-disabled',!enabled);
+  const toggle=document.getElementById('realistic-write-toggle');
+  if(toggle){
+    toggle.checked=enabled;
+    toggle.setAttribute('aria-checked',String(enabled));
+  }
+  schedRender();
+}
+
+function setRealisticHandwriting(enabled){
+  realisticHandwriting=!!enabled;
+  const slider=document.getElementById('jit-sl');
+  const button=document.getElementById('realwrite-toolbar-btn');
+  if(button){
+    button.classList.toggle('is-disabled',!realisticHandwriting);
+  }
+  const switchEl=document.getElementById('realistic-write-toggle');
+  if(switchEl){
+    switchEl.checked=realisticHandwriting;
+    switchEl.setAttribute('aria-checked',String(realisticHandwriting));
+  }
+  if(!slider)return;
+  slider.value=realisticHandwriting?'1':'0';
+  const label=document.getElementById('jit-val');
+  if(label)label.textContent=realisticHandwriting?'1.0':'0.0';
+  schedRender();
+  saveSettings();
+}
 
 // ═══════════════════════════════════════════════════════════
 // TABS
@@ -755,6 +790,9 @@ if(workspaceTabs){
   });
   workspaceTabs.querySelectorAll('.htab-label').forEach(label=>{
     tabLabelObserver.observe(label,{childList:true,subtree:true,characterData:true});
+  });
+  workspaceTabs.querySelectorAll('.htab').forEach(tab=>{
+    tabLabelObserver.observe(tab,{attributes:true,attributeFilter:['hidden','class','aria-selected']});
   });
   workspaceTabs.addEventListener('keydown',event=>{
     if(!(event.target instanceof HTMLButtonElement)||!event.target.matches('.htab'))return;
@@ -1220,13 +1258,14 @@ function clearDocumentContents(){
   schedTextRender();
 }
 
-function showConfirmationDialog({title, description, confirmLabel}){
+function showConfirmationDialog({title, description, confirmLabel, confirmIcon='trash-2'}){
   const closeDelay=window.matchMedia('(prefers-reduced-motion: reduce)').matches?1:340;
   const dialog=document.getElementById('clear-doc-dialog');
   const titleElement=document.getElementById('clear-doc-title');
   const descriptionElement=document.getElementById('clear-doc-description');
   const confirmButton=document.getElementById('clear-doc-confirm');
   const cancelButton=document.getElementById('clear-doc-cancel');
+  const dialogIcon=dialog?.querySelector('.glass-dialog-icon i');
   if(!dialog||typeof dialog.showModal!=='function'||!titleElement||!descriptionElement||!confirmButton||!cancelButton){
     console.error('uWrite: Das Bestätigungsfenster ist nicht verfügbar.');
     showToast('Bestätigungsfenster konnte nicht geöffnet werden.');
@@ -1241,8 +1280,11 @@ function showConfirmationDialog({title, description, confirmLabel}){
   descriptionElement.textContent=description;
   confirmButton.replaceChildren();
   const icon=document.createElement('i');
-  icon.setAttribute('data-lucide','trash-2');
+  icon.setAttribute('data-lucide',confirmIcon);
   confirmButton.append(icon,document.createTextNode(confirmLabel));
+  if(dialogIcon){
+    dialogIcon.setAttribute('data-lucide',confirmIcon);
+  }
   if(window.lucide) lucide.createIcons();
 
   return new Promise(resolve=>{
@@ -1336,6 +1378,7 @@ export const publicApi = {
   setLin,
   setPaperTemplateAuto,
   setShowRedMargin,
+  setRealisticHandwriting,
   isPaperTemplateAuto,
   refreshAutomaticPaperTemplate,
   switchTab,

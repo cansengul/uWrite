@@ -4,6 +4,7 @@ import { normalizeEmailName } from './email-utils.js';
 import { encodeGlyphVariants } from './firebase-glyph-codec.js';
 
 const AUTH_PROFILE_CACHE_KEY = 'mw-auth-profile';
+const HEADER_PLAN_CACHE_KEY = 'uwrite-header-plan';
 const MAGICWRITE_TRANSFER_STORAGE_KEY = 'uwrite-magicwrite-transfer';
 const MAGICWRITE_TRANSFER_INTENT_STORAGE_KEY = 'uwrite-magicwrite-transfer-intent';
 let authStateResolved = false;
@@ -210,6 +211,18 @@ function getMagicWriteTransferIntentPending(){
   }
 }
 
+async function dismissMagicWriteTransferIntent(){
+  localStorage.removeItem(MAGICWRITE_TRANSFER_INTENT_STORAGE_KEY);
+  magicWriteTransferIntentOpenedUid='';
+  const user=fbAuth?.currentUser;
+  if(!user||!deviceIsOnline) return;
+  try{
+    await updateCloudMagicWriteTransferIntent(user,false);
+  }catch(error){
+    console.warn('MagicWrite: Der geschlossene Übertragungsdialog konnte nicht in der Cloud abgemeldet werden.',error);
+  }
+}
+
 function saveLocalMagicWriteTransferIntent(){
   try{
     localStorage.setItem(MAGICWRITE_TRANSFER_INTENT_STORAGE_KEY,'1');
@@ -403,6 +416,7 @@ function readCachedAuthProfile(){
     const profile = JSON.parse(localStorage.getItem(AUTH_PROFILE_CACHE_KEY) || 'null');
     if(!profile || typeof profile !== 'object' || Array.isArray(profile)) return null;
     return {
+      uid: typeof profile.uid === 'string' ? profile.uid : '',
       displayName: formatAccountName(profile.displayName),
       photoURL: typeof profile.photoURL === 'string' ? profile.photoURL : ''
     };
@@ -415,6 +429,7 @@ function readCachedAuthProfile(){
 function cacheAuthProfile(user){
   try{
     localStorage.setItem(AUTH_PROFILE_CACHE_KEY, JSON.stringify({
+      uid: user.uid,
       displayName: formatAccountName(user.displayName),
       photoURL: user.photoURL || ''
     }));
@@ -426,6 +441,7 @@ function cacheAuthProfile(user){
 function clearCachedAuthProfile(){
   try{
     localStorage.removeItem(AUTH_PROFILE_CACHE_KEY);
+    localStorage.removeItem(HEADER_PLAN_CACHE_KEY);
   }catch(err){
     console.warn('uWrite: Das gespeicherte Offline-Profil konnte nicht gelöscht werden.', err);
   }
@@ -536,6 +552,7 @@ function initFirebase(){
           showToast('Die MagicWrite-E-Mail ist bestätigt. Melde dich mit dem gewünschten uWrite-Konto an, um fortzufahren.');
           openLoginModal();
         }
+        window.maybeShowEmptyGlyphTutorial?.();
       }
     });
     resumeMagicWriteEmailLink().catch(error=>{
@@ -681,7 +698,10 @@ function updateAccountSection(){
       } else {
         photo.style.display='none';
         const fb = document.getElementById('account-photo-fallback');
-        if(fb){ fb.style.display='flex'; if(window.lucide) lucide.createIcons(); }
+        if(fb){
+          fb.style.display='flex';
+          fb.textContent=accountAvatarInitials(normalizeEmailName(fbUser.displayName || '') || fbUser.email || 'u');
+        }
       }
     }
     if(name)  name.textContent  = normalizeEmailName(fbUser.displayName || '') || fbUser.email?.split('@')[0] || 'Nutzer';
@@ -696,17 +716,16 @@ function updateAccountSection(){
       // Offer to resend verification if unverified
       const resendBtn = document.getElementById('account-resend-verify');
       if(resendBtn) resendBtn.style.display = isEmailUser && !verified ? 'inline-flex' : 'none';
-      // Show password-change section only for email/password accounts
-      const pwSection = document.getElementById('pw-change-section');
-      if(pwSection) pwSection.style.display = isEmailUser ? 'flex' : 'none';
+      const pwButton = document.getElementById('account-password-reset-btn');
+      if(pwButton) pwButton.style.display = isEmailUser ? 'flex' : 'none';
     }
     // Update glyph-count progress bar
     updateGlyphLimitBar();
   } else {
     loggedIn.style.display  = 'none';
     loggedOut.style.display = 'flex';
-    const pwSection=document.getElementById('pw-change-section');
-    if(pwSection) pwSection.style.display='none';
+    const pwButton=document.getElementById('account-password-reset-btn');
+    if(pwButton) pwButton.style.display='none';
   }
   window.refreshPlanAccountUI?.();
   if(window.lucide) lucide.createIcons();
@@ -929,7 +948,7 @@ function startMagicWriteTransferAuth(screen){
   }
   pendingMagicWriteTransferSetup=true;
   magicWriteTransferIntentOpenedUid='';
-  closeSettings();
+  closeSettings(true);
   document.getElementById('login-modal').classList.add('open');
   loginScreen(screen);
 }
@@ -945,6 +964,9 @@ function finishUWriteAuthentication(){
   if(shouldOpenTransfer) setTimeout(openMagicWriteMigration,0);
 }
 function closeLoginModal(){
+  if(pendingMagicWriteTransferSetup){
+    dismissMagicWriteTransferIntent();
+  }
   pendingMagicWriteTransferSetup=false;
   document.getElementById('login-modal').classList.remove('open');
   if(window._installPromptPending) setTimeout(()=>window.showInstallNudge?.(), 360);
@@ -1052,6 +1074,17 @@ function continueToMagicWriteTransfer(){
   document.getElementById('magicwrite-transfer-prompt')?.close();
   startMagicWriteTransferAuth('transfer');
 }
+
+function dismissMagicWriteTransferPrompt(){
+  document.getElementById('magicwrite-transfer-prompt')?.close();
+  dismissMagicWriteTransferIntent();
+}
+
+const magicWriteTransferPrompt=document.getElementById('magicwrite-transfer-prompt');
+magicWriteTransferPrompt?.addEventListener('cancel',event=>{
+  event.preventDefault();
+  dismissMagicWriteTransferPrompt();
+});
 
 // ── EMAIL REGISTER ─────────────────────────────────────────
 async function registerWithEmail(){
@@ -1634,18 +1667,15 @@ function updateGlyphLimitBar(){
     const encoded=encodeGlyphVariants(variants);
     return total+new TextEncoder().encode(JSON.stringify(character)+JSON.stringify(encoded)).byteLength;
   },0) : 0;
-  const usedKB = Math.round(bytes / 1024);
   const pct    = Math.min(100, Math.round(bytes / MAX_GLYPH_BYTES * 100));
   const bar    = document.getElementById('acct-limit-bar');
   const pctEl  = document.getElementById('acct-storage-pct');
-  const usedEl = document.getElementById('acct-storage-used');
   if(bar){
     bar.style.width = pct + '%';
     bar.classList.toggle('warn',   pct >= 75 && pct < 90);
     bar.classList.toggle('danger', pct >= 90);
   }
   if(pctEl)  pctEl.textContent  = pct;
-  if(usedEl) usedEl.textContent = usedKB;
 }
 
 // ── PASSWORD CHANGE ──────────────────────────────────────────
@@ -1817,6 +1847,8 @@ Object.assign(window,{
   magicWriteTransferCodePaste,
   resumeMagicWriteTransferNow,
   continueToMagicWriteTransfer,
+  dismissMagicWriteTransferPrompt,
+  dismissMagicWriteTransferIntent,
   updateMagicWriteTransferSection,
   closeLoginModal,
   signOutUser,
@@ -1859,6 +1891,8 @@ export const publicApi = {
   magicWriteTransferCodePaste,
   resumeMagicWriteTransferNow,
   continueToMagicWriteTransfer,
+  dismissMagicWriteTransferPrompt,
+  dismissMagicWriteTransferIntent,
   updateMagicWriteTransferSection,
   openReauthModal,
   openVerifyRequiredModal,

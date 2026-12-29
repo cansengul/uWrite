@@ -500,6 +500,7 @@ function setPageColor(hex,fg,btnId,stripe){
 
 // ── CUSTOM PAGE COLORS ────────────────────────────────────
 let customPageColors=[];
+let editingCustomColorIndex=null;
 try{customPageColors=JSON.parse(localStorage.getItem('mw-custom-colors')||'[]');}catch(e){}
 
 function toggleCustomColPopup(forceOpen){
@@ -510,6 +511,9 @@ function toggleCustomColPopup(forceOpen){
   p.hidden=!open;
   trigger?.setAttribute('aria-expanded',String(open));
   if(open){
+    editingCustomColorIndex=null;
+    const save=document.querySelector('#custom-col-popup .custom-color-save');
+    if(save) save.textContent=window.getAppLanguage?.()==='en'?'Save color':'Farbe speichern';
     const name=document.getElementById('custom-col-name');
     if(name) name.value='';
     [
@@ -529,6 +533,8 @@ function toggleCustomColPopup(forceOpen){
       positionCustomColPopup();
       name?.focus({preventScroll:true});
     });
+  }else{
+    editingCustomColorIndex=null;
   }
 }
 function positionCustomColPopup(){
@@ -570,11 +576,49 @@ function confirmCustomColor(){
   const fg=normalizedColors['custom-fg-hex'];
   const stripe=normalizedColors['custom-stripe-hex'];
   const name=(document.getElementById('custom-col-name')?.value.trim()||hex);
-  customPageColors.push({hex,fg,stripe,name});
+  const index=editingCustomColorIndex;
+  const isEditing=Number.isInteger(index)&&!!customPageColors[index];
+  const wasActive=isEditing&&document.querySelector('.pg-swatch.on')?.id===`pgc-custom-${index}`;
+  if(isEditing) customPageColors[index]={hex,fg,stripe,name};
+  else customPageColors.push({hex,fg,stripe,name});
   localStorage.setItem('mw-custom-colors',JSON.stringify(customPageColors));
   renderCustomColors();
+  if(!isEditing||wasActive){
+    const savedIndex=isEditing?index:customPageColors.length-1;
+    setPageColor(hex,fg,`pgc-custom-${savedIndex}`,stripe);
+  }else{
+    _dirty.settings=true;
+    scheduleSync();
+  }
   toggleCustomColPopup(false);
-  _dirty.settings=true; scheduleSync();
+}
+function editCustomColor(idx){
+  const color=customPageColors[idx];
+  if(!color) return;
+  toggleCustomColPopup(true);
+  editingCustomColorIndex=idx;
+  const fields=[
+    ['custom-col-picker','custom-col-hex',color.hex||'#E8E0D0'],
+    ['custom-fg-picker','custom-fg-hex',color.fg||'#D0D2D3'],
+    ['custom-stripe-picker','custom-stripe-hex',color.stripe||'#D23C3C']
+  ];
+  for(const [pickerId,hexId,value] of fields){
+    const picker=document.getElementById(pickerId);
+    const hex=document.getElementById(hexId);
+    if(picker) picker.value=value;
+    if(hex){
+      hex.value=value;
+      hex.setAttribute('aria-invalid','false');
+    }
+  }
+  const name=document.getElementById('custom-col-name');
+  if(name) name.value=color.name||'';
+  const save=document.querySelector('#custom-col-popup .custom-color-save');
+  if(save) save.textContent=window.getAppLanguage?.()==='en'?'Save changes':'Änderungen speichern';
+  requestAnimationFrame(()=>{
+    positionCustomColPopup();
+    name?.focus({preventScroll:true});
+  });
 }
 function initCustomColorFields(){
   document.querySelectorAll('[data-color-hex-for]').forEach(hexInput=>{
@@ -627,14 +671,24 @@ function renderCustomColors(){
       btn.setAttribute('aria-pressed','false');
       btn.style.backgroundColor=c.hex;
       btn.onclick=()=>setPageColor(c.hex,c.fg||'#D0D2D3',btn.id,c.stripe||'');
+      const actions=document.createElement('span');
+      actions.className='custom-color-swatch-actions';
+      const edit=document.createElement('button');
+      edit.className='custom-color-swatch-action custom-color-swatch-edit';
+      edit.type='button';
+      edit.textContent='✎';
+      edit.title=window.getAppLanguage?.()==='en'?`Edit ${c.name||c.hex}`:`${c.name||c.hex} bearbeiten`;
+      edit.setAttribute('aria-label',edit.title);
+      edit.onclick=()=>editCustomColor(i);
       const del=document.createElement('button');
-      del.className='custom-color-swatch-delete';
+      del.className='custom-color-swatch-action custom-color-swatch-delete';
       del.type='button';
       del.textContent='×';
-      del.title=`${c.name||c.hex} entfernen`;
-      del.setAttribute('aria-label',`${c.name||c.hex} entfernen`);
+      del.title=window.getAppLanguage?.()==='en'?`Remove ${c.name||c.hex}`:`${c.name||c.hex} entfernen`;
+      del.setAttribute('aria-label',del.title);
       del.onclick=()=>removeCustomColor(i);
-      wrap.append(btn,del);
+      actions.append(edit,del);
+      wrap.append(btn,actions);
       row.appendChild(wrap);
     }
   });
@@ -769,6 +823,7 @@ function saveSettings(){
     sw:  currentStrokeFactor(),
     fs:  document.getElementById('fs-sl').value,
     jit: document.getElementById('jit-sl').value,
+    realisticHandwriting: parseFloat(document.getElementById('jit-sl').value)>0,
     ps:  document.getElementById('ps').value,
     ink: document.getElementById('ink-col').value,
     lin: currentLin,
@@ -834,6 +889,7 @@ function saveSettingsLocal(){
     sw:  currentStrokeFactor(),
     fs:  document.getElementById('fs-sl').value,
     jit: document.getElementById('jit-sl').value,
+    realisticHandwriting: parseFloat(document.getElementById('jit-sl').value)>0,
     ps:  document.getElementById('ps').value,
     ink: document.getElementById('ink-col').value,
     lin: currentLin,
@@ -896,7 +952,19 @@ function loadSettings(){
     if(s.ws  != null){setEl('ws-sl',s.ws);  const lbl=document.getElementById('ws-val'); if(lbl)lbl.textContent=parseFloat(s.ws).toFixed(1);}
     if(s.lh  != null){setEl('lh-sl',s.lh);  const lbl=document.getElementById('lh-val'); if(lbl)lbl.textContent=parseFloat(s.lh).toFixed(2);}
     if(s.fs  != null){setEl('fs-sl',s.fs);  const lbl=document.getElementById('fs-val'); if(lbl)lbl.textContent=s.fs;}
-    if(s.jit != null){setEl('jit-sl',s.jit);const lbl=document.getElementById('jit-val');if(lbl)lbl.textContent=parseFloat(s.jit).toFixed(1);}
+    const realisticEnabled=s.realisticHandwriting!=null
+      ?!!s.realisticHandwriting
+      :s.jit!=null?parseFloat(s.jit)>0:true;
+    setEl('jit-sl',realisticEnabled?'1':'0');
+    const realisticLabel=document.getElementById('jit-val');
+    if(realisticLabel)realisticLabel.textContent=realisticEnabled?'1.0':'0.0';
+    const realisticButton=document.getElementById('realwrite-toolbar-btn');
+    if(realisticButton)realisticButton.classList.toggle('is-disabled',!realisticEnabled);
+    const realisticSwitch=document.getElementById('realistic-write-toggle');
+    if(realisticSwitch){
+      realisticSwitch.checked=realisticEnabled;
+      realisticSwitch.setAttribute('aria-checked',String(realisticEnabled));
+    }
     if(s.ps  != null){setEl('ps',s.ps);     const lbl=document.getElementById('ps-val'); if(lbl)lbl.textContent=s.ps;}
     if(s.ink != null){const el=document.getElementById('ink-col');if(el)el.value=s.ink;syncToolbarSetting('ink-col');}
     // Keep the previous stroke width when migrating older settings.
@@ -1258,7 +1326,7 @@ if(systemColorScheme.addEventListener){
 
 // ── SETTINGS MODAL ──
 function showSettingsPage(page='home',animate=true){
-  const pages={home:'Einstellungen',general:'Allgemein',updates:'Aktualisierung',document:'Dokument',account:'Konto',transfer:'Übertragen',support:'Support'};
+  const pages={home:'Einstellungen',general:'Allgemein',updates:'Aktualisierung',document:'Dokument',account:'Konto',plans:'Tarife',transfer:'Übertragen',support:'Support'};
   if(!Object.prototype.hasOwnProperty.call(pages,page)) page='home';
   const inner=document.querySelector('#settings-modal .smodal-inner');
   if(inner){
@@ -1286,6 +1354,15 @@ function showSettingsPage(page='home',animate=true){
   }
   if(window.lucide) lucide.createIcons();
   if(page==='account') window.refreshUMateQuota?.();
+  if(page==='plans'){
+    const card=document.querySelector('.account-plan-card');
+    const host=document.getElementById('settings-plan-card-host');
+    if(card&&host&&card.parentElement!==host) host.appendChild(card);
+  }else{
+    const card=document.querySelector('.account-plan-card');
+    const host=document.getElementById('settings-plan-card-host');
+    if(card&&host&&card.parentElement!==host) host.appendChild(card);
+  }
   if(page==='transfer') window.updateMagicWriteTransferSection?.();
   if(page==='updates') window.loadAppChangelog?.();
   if(page==='support'&&!document.getElementById('support-thread-user-view')?.hidden){
@@ -1309,8 +1386,16 @@ function openSettings(scrollToKonto){
   window.resumeAccountPasswordResetCooldown?.();
   if(window.lucide) lucide.createIcons();
 }
-function closeSettings(){
+function openPlans(){
+  openSettings();
+  showSettingsPage('plans',false);
+}
+function closeSettings(suppressTransferDismiss=false){
   window.pauseAccountPasswordResetCooldown?.();
+  const transferSection=document.querySelector('[data-settings-page="transfer"]');
+  if(!suppressTransferDismiss && transferSection && transferSection.style.display==='flex'){
+    window.dismissMagicWriteTransferIntent?.();
+  }
   document.getElementById('settings-modal').classList.remove('open');
 }
 
@@ -1349,6 +1434,7 @@ async function copySupportEmail(){
 
 Object.assign(window,{
   openSettings,
+  openPlans,
   closeSettings,
   showSettingsPage,
   copySupportEmail,
@@ -1590,6 +1676,10 @@ function initializeSwitches(){
 
   const red=document.getElementById('show-red-margin');
   if(red) red.addEventListener('switchchange',event=>setShowRedMargin(event.detail.checked));
+  const realisticWrite=document.getElementById('realistic-write-toggle');
+  if(realisticWrite) realisticWrite.addEventListener('switchchange',event=>{
+    if(window.setRealisticHandwriting) window.setRealisticHandwriting(event.detail.checked);
+  });
   const finger=document.getElementById('finger-toggle');
   if(finger) finger.addEventListener('switchchange',event=>setFingerDraw(event.detail.checked));
   const autoPaperTemplate=document.getElementById('auto-paper-template');
@@ -2369,6 +2459,7 @@ function toggleToolbarPopover(settingId,anchor){
     'pen':{title:'Stift',control:'toolbar-pen-control'},
     'sw-sl':{title:'Strichstärke',control:'toolbar-stroke-control'},
     'fs-sl':{title:'Schriftgröße',control:'toolbar-size-control'},
+    'realistic-write':{title:'Realistic Write',control:'toolbar-realistic-write-control'},
   };
   const setting=settings[settingId];
   if(!setting) return;
@@ -2376,7 +2467,11 @@ function toggleToolbarPopover(settingId,anchor){
   _activeToolbarTrigger=trigger;
   const title=setting.title;
   document.getElementById('toolbar-adjust-title').textContent=title;
-  document.getElementById('toolbar-adjust-value').hidden=settingId==='pen';
+  const earlyAccessBadge=document.getElementById('toolbar-adjust-early-access');
+  if(earlyAccessBadge)earlyAccessBadge.hidden=settingId!=='realistic-write';
+  document.getElementById('toolbar-adjust-value').hidden=settingId==='pen'||settingId==='realistic-write';
+  const resetButton=document.querySelector('#toolbar-adjust-panel .toolbar-adjust-reset');
+  if(resetButton) resetButton.hidden=settingId==='realistic-write';
   panel.setAttribute('aria-label',title);
   document.querySelectorAll('.toolbar-adjust-range').forEach(control=>{
     control.hidden=control.id!==setting.control;
@@ -2386,7 +2481,7 @@ function toggleToolbarPopover(settingId,anchor){
   });
   panel.hidden=false;
   if(settingId==='pen'||settingId==='sw-sl') syncPenUI();
-  if(settingId!=='pen') syncToolbarSetting(settingId);
+  if(settingId==='sw-sl'||settingId==='fs-sl') syncToolbarSetting(settingId);
   positionToolbarPopover();
 }
 

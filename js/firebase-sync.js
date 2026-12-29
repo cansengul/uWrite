@@ -26,7 +26,7 @@ const PROFILE_SYNC_ENDPOINT = `${(window.UMATE_WORKER_URL || 'https://umate-api.
 
 // ── GLYPH LIMIT ─────────────────────────────────────────────
 // Retain the existing per-profile cap while compacting each variant losslessly.
-const MAX_GLYPH_BYTES = 524288; // 0.5 MiB
+const MAX_GLYPH_BYTES = 524288; // 512 KiB
 
 // A timestamp cache lets the app fetch only glyph records changed since its last sync.
 const _GLYPH_TS_KEY = 'mw-glyph-ts';
@@ -208,6 +208,7 @@ async function loadFromFirebase(){
   const timeoutMs = 12000;
   const uid = fbUser.uid;
   const userRef = fbDb.ref(`users/${uid}`);
+  let profileLoadSucceeded=false;
   if(_dirty.glyphs&&!_dirtyGlyphKeys.size&&store.count()) markGlyphChanges(Object.keys(store.g||{}));
   const pendingPreference = pendingUnknownPreference(uid);
   if(pendingPreference){
@@ -280,6 +281,7 @@ async function loadFromFirebase(){
       }
     }
 
+    profileLoadSucceeded=true;
     // ── Glyphs confirmed in sync → only apply metadata and done ──
     if(glyphsWereSkipped){
       if(data.settings || data.preferences || data.customChars)
@@ -382,6 +384,7 @@ async function loadFromFirebase(){
     setSyncStatus(err.message === 'timeout' ? 'offline' : 'error');
     console.error('Firebase Ladefehler:', err);
   }finally{
+    if(profileLoadSucceeded) window.maybeShowEmptyGlyphTutorial?.();
     if(fbUser?.uid===uid && pendingUnknownPreference(uid)){
       _dirty.prefs=true;
       scheduleSync();
@@ -726,7 +729,12 @@ function applyFirebaseData(data, isInitialLoad){
           setPenState(s.pen||penStateFromLegacy(s,getPenState()));
           savePenState();
         }
-        if(s.jit != null){ setEl('jit-sl',s.jit);const l=document.getElementById('jit-val');if(l)l.textContent=parseFloat(s.jit).toFixed(1); }
+        const initialRealisticEnabled=s.realisticHandwriting!=null
+          ?!!s.realisticHandwriting
+          :s.jit!=null?parseFloat(s.jit)>0:true;
+        setEl('jit-sl',initialRealisticEnabled?'1':'0');
+        const realisticLabel=document.getElementById('jit-val');
+        if(realisticLabel)realisticLabel.textContent=initialRealisticEnabled?'1.0':'0.0';
         if(s.ps  != null){ setEl('ps',s.ps);     const l=document.getElementById('ps-val'); if(l)l.textContent=s.ps; }
         if(s.ink != null){ const el=document.getElementById('ink-col'); if(el) el.value=s.ink; syncToolbarSetting('ink-col'); }
         if(typeof s.paperTemplateAuto==='boolean'){
@@ -770,6 +778,22 @@ function applyFirebaseData(data, isInitialLoad){
           }
           pagesData.forEach(p=>drawLin(p.bgCtx,PAGE_W,PAGE_H,currentLin));
         }
+        const realisticEnabled=s.realisticHandwriting!=null
+          ?!!s.realisticHandwriting
+          :s.jit!=null?parseFloat(s.jit)>0:true;
+        const button=document.getElementById('realwrite-toolbar-btn');
+        if(button){
+          button.classList.toggle('is-disabled',!realisticEnabled);
+        }
+        const switchEl=document.getElementById('realistic-write-toggle');
+        if(switchEl){
+          switchEl.checked=realisticEnabled;
+          switchEl.setAttribute('aria-checked',String(realisticEnabled));
+        }
+        const slider=document.getElementById('jit-sl');
+        if(slider)slider.value=realisticEnabled?'1':'0';
+        const label=document.getElementById('jit-val');
+        if(label)label.textContent=realisticEnabled?'1.0':'0.0';
         if(typeof loadStrokePresets==='function') loadStrokePresets();
         if(s.pgc){
           setPageColor(s.pgc, s.pgf||'#D0D2D3', s.pgcBtn||'', s.pgs||'');
@@ -887,6 +911,7 @@ async function pushToFirebase(){
         sw:  mmToStrokeFactor(parseFloat(document.getElementById('sw-sl').value)).toFixed(3),
         fs:  document.getElementById('fs-sl').value,
         jit: document.getElementById('jit-sl').value,
+        realisticHandwriting: parseFloat(document.getElementById('jit-sl').value)>0,
         ps:  document.getElementById('ps').value,
         ink: document.getElementById('ink-col').value,
         lin: currentLin,

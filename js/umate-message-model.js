@@ -1,8 +1,7 @@
+import { createUMateId } from './umate-ids.js';
+
 function defaultIdFactory() {
-  if (typeof globalThis.crypto?.randomUUID !== 'function') {
-    throw new Error('Stabile Nachrichten-IDs werden von diesem Browser nicht unterstützt.');
-  }
-  return globalThis.crypto.randomUUID();
+  return createUMateId();
 }
 
 function getLegacyId(message) {

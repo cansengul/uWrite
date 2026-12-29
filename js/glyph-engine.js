@@ -18,6 +18,7 @@ class RNG {
     return m+Math.sqrt(-2*Math.log(u1))*Math.cos(2*Math.PI*u2)*sd;
   }
 }
+const REALISTIC_VARIANT_COUNT=16;
 
 // ═══════════════════════════════════════════════════════════
 // NORMALIZER
@@ -301,6 +302,7 @@ class RenderEngine {
     this.advanceCacheSpacing=null;
     this.advanceCacheRevision=null;
     this.glyphInkCache=new WeakMap();
+    this.realisticVariantCache=new WeakMap();
     this.renderEpoch=0;
     this.cfg={
       fontSize:52,lineHeight:1.6,
@@ -386,13 +388,63 @@ class RenderEngine {
   _pick(ch){
     const vs=this.store.get(ch);
     if(!vs)return null;
-    if(vs.length===1)return vs[0];
+    if(vs.length===1){
+      if(this.cfg.jitter<=0)return vs[0];
+      let index=Math.min(REALISTIC_VARIANT_COUNT-1,Math.floor(this.rng.next()*REALISTIC_VARIANT_COUNT));
+      if(index===this.lastUsed[ch])index=(index+1)%REALISTIC_VARIANT_COUNT;
+      this.lastUsed[ch]=index;
+      return this._realisticVariant(vs[0],index);
+    }
     const last=this.lastUsed[ch]??-1;
     const wts=vs.map((_,i)=>i===last?0.04:Math.exp(-i*0.4));
     const tot=wts.reduce((a,b)=>a+b,0);
     let r=this.rng.next()*tot,acc=0;
     for(let i=0;i<vs.length;i++){acc+=wts[i];if(r<=acc){this.lastUsed[ch]=i;return vs[i];}}
     return vs[0];
+  }
+
+  _realisticVariant(glyph,index){
+    const strength=Math.min(3,Math.max(0,this.cfg.jitter));
+    let cached=this.realisticVariantCache.get(glyph);
+    if(cached?.revision!==this.store.revision||cached.strength!==strength){
+      cached={revision:this.store.revision,strength,variants:new Array(REALISTIC_VARIANT_COUNT)};
+      this.realisticVariantCache.set(glyph,cached);
+    }
+    if(!cached.variants[index]){
+      cached.variants[index]=this._createRealisticVariant(glyph,index,Math.min(1.5,Math.sqrt(strength)));
+    }
+    return cached.variants[index];
+  }
+
+  _createRealisticVariant(glyph,variantIndex,variationScale){
+    const shapeRng=new RNG((variantIndex+1)*83492791);
+    const widthScale=1+shapeRng.range(-0.035,0.035)*variationScale;
+    const heightScale=1+shapeRng.range(-0.03,0.03)*variationScale;
+    const slant=shapeRng.range(-0.035,0.035)*variationScale;
+    return {
+      aw:glyph.aw,
+      strokes:glyph.strokes.map((stroke,strokeIndex)=>{
+        const rng=new RNG((variantIndex+1)*73856093^(strokeIndex+1)*19349663);
+        const phaseX=rng.range(0,Math.PI*2);
+        const phaseY=rng.range(0,Math.PI*2);
+        const amplitudeX=rng.range(5.5,7.5)*variationScale;
+        const amplitudeY=rng.range(4,5.5)*variationScale;
+        return stroke.map((point,pointIndex)=>{
+          const progress=stroke.length>1?pointIndex/(stroke.length-1):0;
+          const envelope=Math.sin(progress*Math.PI);
+          const waveX=Math.sin(progress*Math.PI*2+phaseX)*0.65
+            +Math.sin(progress*Math.PI*4+phaseX*0.73)*0.35;
+          const waveY=Math.sin(progress*Math.PI*2+phaseY)*0.65
+            +Math.sin(progress*Math.PI*4+phaseY*0.67)*0.35;
+          const yFromBaseline=point.y-N.BL;
+          return {
+            ...point,
+            x:Math.max(0,Math.min(100,50+(point.x-50)*widthScale+yFromBaseline*slant+amplitudeX*envelope*waveX)),
+            y:N.BL+yFromBaseline*heightScale+amplitudeY*envelope*waveY
+          };
+        });
+      })
+    };
   }
 
   _jit(){

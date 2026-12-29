@@ -25,12 +25,14 @@ import {
   UMATE_LOCAL_CHAT_LIMIT
 } from './umate-local-history.js';
 import { resolveUMatePaperStyle } from './paper-template.js';
+import { createUMateId } from './umate-ids.js';
 
 const UMATE_WORKER_URL = window.UMATE_WORKER_URL || 'https://umate-api.canmatteo.workers.dev/';
 const UMATE_DB_NAME = 'uwrite-umate';
 const UMATE_DB_VERSION = 1;
 const UMATE_MAX_FILES = 3;
 const UMATE_WORKER_TIMEOUT_MS = 300000;
+const HEADER_PLAN_CACHE_KEY = 'uwrite-header-plan';
 
 function getUMateLocale() {
   return window.getAppLanguage?.() === 'en' ? 'en-US' : 'de-DE';
@@ -280,7 +282,7 @@ function putMetaRecord(key, value) {
 
 function createChatRecord(title = 'Neuer Chat') {
   return {
-    id: crypto.randomUUID(),
+    id: createUMateId(),
     title,
     createdAt: Date.now(),
     updatedAt: Date.now(),
@@ -745,12 +747,12 @@ async function duplicateUMateChat(id) {
     if (!source) throw new Error('Der ausgewählte Chat ist nicht mehr verfügbar.');
     const tasks = storedChatTasks(source).map(task => ({
       ...task,
-      localId: task.localId ? crypto.randomUUID() : undefined,
+      localId: task.localId ? createUMateId() : undefined,
       source: task.source ? { ...task.source } : task.source
     }));
     const duplicate = {
       ...source,
-      id: crypto.randomUUID(),
+      id: createUMateId(),
       title: `${source.title || 'Chat'} – Kopie`,
       titleManual: true,
       createdAt: Date.now(),
@@ -1141,13 +1143,21 @@ function updatePlanRequestControls(currentTier) {
 
 function updateAccountQuotaMeter() {
   const section = document.getElementById('acct-ai-quota-section');
+  const headerBrandName = document.getElementById('header-brand-name');
   let user = null;
   try { user = getUMateAuth(); } catch {}
   const isVisible = Boolean(section && user && state.quota.known && state.quotaUserId === user.uid);
   if (section) section.hidden = !isVisible;
   const currentTier = isVisible ? normalizeUMateTier(state.quota) : null;
   updatePlanRequestControls(currentTier);
-  if (!isVisible) return;
+  if (!isVisible) {
+    if (headerBrandName && user && headerBrandName.dataset.planUid &&
+        headerBrandName.dataset.planUid !== user.uid) {
+      headerBrandName.textContent = 'uWrite';
+      headerBrandName.dataset.planUid = '';
+    }
+    return;
+  }
 
   const dailyPercentage = Math.min(100, Math.max(0, state.quota.used / state.quota.limit * 100));
   const dailyPercent = document.getElementById('acct-ai-quota-percent');
@@ -1159,6 +1169,9 @@ function updateAccountQuotaMeter() {
   const tier = document.getElementById('acct-plan-tier');
   const daily = document.getElementById('acct-plan-daily');
   const expiry = document.getElementById('acct-plan-expiry');
+  const accountTier = document.getElementById('acct-account-plan-tier');
+  const accountExpiry = document.getElementById('acct-account-plan-expiry');
+  const accountCard = document.getElementById('acct-account-plan-card');
   if (dailyPercent) dailyPercent.textContent = String(Math.round(dailyPercentage));
   if (weeklySection) weeklySection.hidden = !state.quota.weekly?.known;
   const weeklyPercentage = state.quota.weekly?.known
@@ -1173,6 +1186,28 @@ function updateAccountQuotaMeter() {
   if (expiry) expiry.textContent = state.quota.tierExpiresAt
     ? `Aktiv bis ${new Intl.DateTimeFormat(getUMateLocale(), { dateStyle: 'medium' }).format(state.quota.tierExpiresAt)}`
     : '';
+  if(accountTier) accountTier.textContent = ({ free: 'Free', plus: 'Plus', pro: 'Pro' })[state.quota.tier] || 'Free';
+  if(accountExpiry) accountExpiry.textContent = state.quota.tierExpiresAt
+    ? `Aktiv bis ${new Intl.DateTimeFormat(getUMateLocale(), { dateStyle: 'medium' }).format(state.quota.tierExpiresAt)}`
+    : 'Tägliches Kontingent';
+  if(accountCard){
+    const tierName=({ free: 'Free', plus: 'Plus', pro: 'Pro' })[state.quota.tier]||'Free';
+    if(state.quota.tierExpiresAt){
+      const date=new Date(state.quota.tierExpiresAt);
+      const formatted=`${date.getDate()}.${date.getMonth()+1}.${date.getFullYear()}`;
+      accountCard.textContent=`${tierName} bis zum ${formatted}`;
+    }else if(state.quota.tier!=='free'){
+      accountCard.textContent=`${tierName} · unbefristet`;
+    }else{
+      accountCard.textContent=tierName;
+    }
+  }
+  if(headerBrandName){
+    headerBrandName.textContent=state.quota.tier==='free'
+      ? 'uWrite'
+      : `uWrite ${state.quota.tier==='pro'?'Pro':'Plus'}`;
+    headerBrandName.dataset.planUid=user.uid;
+  }
   if (reset) reset.textContent = getDailyResetLabel();
   [[bar, dailyPercentage], [weeklyBar, weeklyPercentage]].forEach(([fill, percentage]) => {
     if (!fill) return;
@@ -1240,7 +1275,7 @@ function renderUMateChat({ followLatest = false } = {}) {
     ? `${messageContent}${analysisContent}${followUpSuggestions}`
     : `
         <div class="umate-welcome">
-          <div class="umate-welcome-orb"><img src="./icons/umate_logo.png" alt="" aria-hidden="true"></div>
+          <div class="umate-welcome-orb"><img src="../icons/umate_logo.png" alt="" aria-hidden="true"></div>
           <p class="umate-welcome-greeting">${greeting}</p>
           <p class="umate-welcome-copy">Lade ein Arbeitsblatt hoch oder schreibe direkt eine Aufgabe. Ich helfe dir beim Lösen und passe bestehende Antworten auf Wunsch an.</p>
         </div>`;
@@ -1257,7 +1292,7 @@ function renderUMateChat({ followLatest = false } = {}) {
     ? `
       <div class="umate-glass-overlay" role="dialog" aria-modal="true" aria-label="${translateUMateText('uMate kostenlos starten')}">
         <div class="umate-glass-card">
-          <div class="umate-glass-icon"><img src="./icons/umate_logo.png" alt="" aria-hidden="true"></div>
+          <div class="umate-glass-icon"><img src="../icons/umate_logo.png" alt="" aria-hidden="true"></div>
           <span class="umate-glass-kicker">${translateUMateText('Dein persönlicher KI-Lernpartner')}</span>
           <h3>${translateUMateText('Arbeitsblätter lösen. Texte verstehen. Mehr schaffen.')}</h3>
           <p>${translateUMateText('Arbeitsblätter in Sekunden lösen, Texte analysieren und Lernzettel erstellen – mit kostenlosen KI-Credits jeden Tag.')}</p>
@@ -1285,7 +1320,7 @@ function renderUMateChat({ followLatest = false } = {}) {
         ? `
       <div class="umate-glass-overlay" role="dialog" aria-modal="true" aria-label="${window.getAppLanguage?.() === 'en' ? 'AI credit limit reached' : 'KI-Credit-Limit erreicht'}">
         <div class="umate-glass-card">
-          <div class="umate-glass-icon"><img src="./icons/umate_logo.png" alt="" aria-hidden="true"></div>
+          <div class="umate-glass-icon"><img src="../icons/umate_logo.png" alt="" aria-hidden="true"></div>
           <h3>${translateUMateText('KI-Credit-Limit erreicht.')}</h3>
           <p>${window.getAppLanguage?.() === 'en'
             ? 'Your daily or weekly AI credit limit is used up. You can continue once that limit resets.'
@@ -1643,17 +1678,29 @@ function updateQuotaFromResponse(quota, uid) {
       weeklyUsed >= 0 && weeklyLimit > 0
     ? { used: weeklyUsed, limit: weeklyLimit, known: true }
     : { used: 0, limit: 0, known: false };
+  const tierExpiresAt = quota.tierExpiresAt == null
+    ? null
+    : Number.isFinite(Number(quota.tierExpiresAt)) ? Number(quota.tierExpiresAt) : null;
   state.quota = {
     used,
     limit,
     tier: normalizeUMateTier({ tier:quota.tier, limit, baseLimit:quota.baseLimit }),
-    tierExpiresAt: Number.isFinite(Number(quota.tierExpiresAt)) ? Number(quota.tierExpiresAt) : null,
+    tierExpiresAt,
     baseLimit: Number.isFinite(Number(quota.baseLimit)) ? Number(quota.baseLimit) : limit,
     credits: Number.isFinite(Number(quota.credits)) ? Number(quota.credits) : 0,
     visuals,
     weekly,
     known: true
   };
+  try {
+    localStorage.setItem(HEADER_PLAN_CACHE_KEY, JSON.stringify({
+      uid,
+      tier: state.quota.tier,
+      tierExpiresAt: state.quota.tierExpiresAt
+    }));
+  } catch (error) {
+    console.warn('uMate: Der Tarif konnte nicht für den nächsten App-Start gespeichert werden.', error);
+  }
   window.umateQuota = state.quota;
   state.quotaUserId = uid;
   state.quotaDay = getPacificDateKey();
@@ -1876,9 +1923,7 @@ async function callUMateWorker({ file, message, chatFiles = [], history = [], fo
 }
 
 function createUMateTextToolRequestId() {
-  const random = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-    ? crypto.randomUUID().replace(/-/g, '')
-    : `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
+  const random = createUMateId().replace(/-/g, '');
   return `text_${Date.now().toString(36)}_${random}`.slice(0, 100);
 }
 
@@ -2370,7 +2415,7 @@ async function scanUMateUploads(files, userInstruction = '', request = state.act
       state.context = [state.context, data.c].filter(Boolean).join('\n\n');
       const newTasks = scanTasks.map(task => {
         const entry = createScanTask(task, sources);
-        entry.localId = crypto.randomUUID();
+        entry.localId = createUMateId();
         if (task.d === 'w' && !validateBox(task.b)) {
           state.uploadError = 'Einige Arbeitsblattantworten konnten wegen fehlender Koordinaten nicht direkt eingetragen werden.';
         }
@@ -2600,7 +2645,7 @@ function renderUMateTaskOffers(messageId, message) {
 }
 
 function renderUMateMessage(message) {
-  const messageId = message.localId || (message.localId = crypto.randomUUID());
+  const messageId = message.localId || (message.localId = createUMateId());
   const isFailure = isUMateFailureMessage(message);
   const isRateLimit = isFailure && message.errorCode === 'user_rate_limit';
   const isEditing = state.editingMessageId === messageId;
@@ -2777,7 +2822,7 @@ async function retryUMateRequest(failureId) {
     throw new Error(translateUMateText('Melde dich mit dem ursprünglichen Konto an, um die Anfrage fortzusetzen.'));
   }
   const previous = { requestId: message.requestId, backgroundRequest: message.backgroundRequest };
-  const request = { id: crypto.randomUUID(), chatId: state.activeChatId, messageId: message.localId };
+  const request = { id: createUMateId(), chatId: state.activeChatId, messageId: message.localId };
   message.requestId = request.id;
   message.backgroundRequest = { ...message.backgroundRequest, createdAt: Date.now() };
   message.status = 'pending';
@@ -2813,7 +2858,7 @@ async function retryUMateRequest(failureId) {
 
 function beginUMateMessageEdit(messageId) {
   if (state.processing || state.submitting || state.activeRequest || state.historyBusy) return;
-  const message = state.messages.find(item => (item.localId || (item.localId = crypto.randomUUID())) === messageId);
+  const message = state.messages.find(item => (item.localId || (item.localId = createUMateId())) === messageId);
   if (!message || message.role !== 'user') return;
   state.editingMessageId = messageId;
   state.editDraft = message.text || '';
@@ -2833,7 +2878,7 @@ function cancelUMateMessageEdit() {
 
 async function saveUMateMessageEdit(messageId) {
   if (state.processing || state.submitting || state.activeRequest || state.historyBusy) return;
-  const messageIndex = state.messages.findIndex(item => (item.localId || (item.localId = crypto.randomUUID())) === messageId);
+  const messageIndex = state.messages.findIndex(item => (item.localId || (item.localId = createUMateId())) === messageId);
   if (messageIndex < 0 || state.messages[messageIndex].role !== 'user') return;
   const message = state.messages[messageIndex];
   const text = state.editDraft.trim();
@@ -2947,7 +2992,7 @@ function acceptUMateNotebookOffer(messageId, offerIndex) {
   const numericIds = state.tasks.map(task => Number(task.id)).filter(Number.isFinite);
   const task = {
     id: Math.max(0, ...numericIds) + 1,
-    localId: crypto.randomUUID(),
+    localId: createUMateId(),
     q: offer.q,
     title: offer.q,
     a: offer.a,
@@ -3574,6 +3619,18 @@ window.addEventListener('uwrite-language-change', () => {
   updateUMateTextToggle();
   updateAccountQuotaMeter();
   if (state.open) renderUMateChat();
+});
+
+window.addEventListener('uwrite-auth-change', () => {
+  const headerBrandName = document.getElementById('header-brand-name');
+  if (!headerBrandName) return;
+  let user = null;
+  try { user = getUMateAuth(); } catch {}
+  if ((!user && navigator.onLine) ||
+      (user && headerBrandName.dataset.planUid && headerBrandName.dataset.planUid !== user.uid)) {
+    headerBrandName.textContent = 'uWrite';
+    headerBrandName.dataset.planUid = '';
+  }
 });
 
 Object.assign(window, {

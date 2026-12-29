@@ -44,6 +44,44 @@ const CHARS='ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÜabcdefghijklmnopqrstuvwxyzäöüß0
 const store=new GlyphStore();
 const recorder=new Recorder('rec-cv');
 const engine=new RenderEngine(store);
+const EMPTY_GLYPH_TUTORIAL_KEY='uwrite-empty-glyph-tutorial-dismissed';
+let emptyGlyphTutorialTimer=null;
+
+function maybeShowEmptyGlyphTutorial(attempt=0){
+  if(store.count()>0||localStorage.getItem(EMPTY_GLYPH_TUTORIAL_KEY)) return;
+  const dialog=document.getElementById('empty-glyph-tutorial');
+  if(!dialog||dialog.open) return;
+  const welcomeOpen=['tutorial-modal','guided-tour','login-modal','merge-modal','verify-required-modal','pwa-install-modal','migration-reward-dialog'].some(id=>{
+    const element=document.getElementById(id);
+    return element&&(element.open||element.classList.contains('open')||(id==='guided-tour'&&!element.hidden));
+  });
+  if(welcomeOpen){
+    if(attempt<60) emptyGlyphTutorialTimer=setTimeout(()=>maybeShowEmptyGlyphTutorial(attempt+1),1000);
+    return;
+  }
+  dialog.showModal();
+  if(window.lucide) lucide.createIcons();
+}
+
+function dismissEmptyGlyphTutorial(openSetup=false){
+  localStorage.setItem(EMPTY_GLYPH_TUTORIAL_KEY,'1');
+  clearTimeout(emptyGlyphTutorialTimer);
+  const dialog=document.getElementById('empty-glyph-tutorial');
+  if(dialog?.open) dialog.close();
+  if(openSetup){
+    window.switchTab?.('rec');
+    setTimeout(()=>document.querySelector('.setup-scan-button')?.focus({preventScroll:true}),0);
+  }
+}
+
+const emptyGlyphTutorialDialog=document.getElementById('empty-glyph-tutorial');
+emptyGlyphTutorialDialog?.addEventListener('cancel',event=>{
+  event.preventDefault();
+  dismissEmptyGlyphTutorial();
+});
+emptyGlyphTutorialDialog?.addEventListener('click',event=>{
+  if(event.target===emptyGlyphTutorialDialog) dismissEmptyGlyphTutorial();
+});
 
 let charIdx=0, renderPending=false;
 let customChars=[], curCustomIdx=-1;
@@ -394,6 +432,7 @@ async function saveStroke(){
     return;
   }
   store.add(ch,sd);
+  const firstVariantAdded=store.get(ch).length===1;
   recorder.clear();
   if(curCustomIdx>=0){refreshCustomChar();buildCustomGrid();}else{refreshChar();}
   await persistProfile(); // await so IndexedDB write completes before any async code runs
@@ -401,10 +440,8 @@ async function saveStroke(){
   await scheduleManualSync([ch]);
   const varCount = store.get(ch).length;
   if(scanQueue.length>0){
-    // Auto-advance to next queue character only when saving the VERY FIRST variant.
-    // For additional variants the user stays on the same character and can keep
-    // drawing more; they press Next (→) manually when they are done.
-    if(varCount <= 1){
+    // The first saved variant advances; additional variants are manual.
+    if(firstVariantAdded){
       advanceScanQueue();
     } else {
       showToast(`„${ch}" – ${varCount} Varianten gespeichert (→ für nächstes Zeichen)`);
@@ -794,6 +831,8 @@ export const publicApi = {
   handleUnknown,
   handleUnknownScan,
   loadCustomChars,
+  maybeShowEmptyGlyphTutorial,
+  dismissEmptyGlyphTutorial,
   loadUnknownPref,
   nextChar,
   openExpress,

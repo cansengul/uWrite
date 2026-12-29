@@ -29,6 +29,19 @@
 }
 .settings-support-indicator[hidden]{display:none!important}
 #settings-toolbar-btn{position:relative}
+.settings-plan-indicator{
+  position:absolute;
+  width:7px;
+  height:7px;
+  top:-2px;
+  right:-2px;
+  border:2px solid var(--paper);
+  border-radius:50%;
+  background:#ff5d69;
+  box-shadow:0 0 0 2px rgba(255,93,105,.16);
+  pointer-events:none;
+}
+.settings-plan-indicator[hidden]{display:none!important}
 .settings-category-icon{position:relative}
 .settings-category-icon .settings-update-indicator{
   top:1px;
@@ -38,6 +51,18 @@
   top:-4px;
   right:-7px;
 }
+.settings-category-icon .settings-plan-indicator{
+  position:absolute;
+  top:-4px;
+  right:-7px;
+  width:7px;
+  height:7px;
+  border:2px solid var(--paper);
+  border-radius:50%;
+  background:#ff5d69;
+  pointer-events:none;
+}
+.settings-category-icon .settings-plan-indicator[hidden]{display:none!important}
 .mobile-action-item .settings-update-indicator{
   position:static;
   flex:0 0 8px;

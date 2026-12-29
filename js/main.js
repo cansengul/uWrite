@@ -288,6 +288,8 @@ let _guidedTourInteractionHandlersBound = false;
 function _setGuidedTourBackgroundLocked(locked,surface=null){
   if(locked){
     if(!_guidedTourBackgroundLocked){
+      const emptyGlyphTutorial=document.getElementById('empty-glyph-tutorial');
+      if(emptyGlyphTutorial?.open) emptyGlyphTutorial.close();
       _guidedTourBackgroundLocked=true;
       _guidedTourLockSurface=surface;
       const lockElement=element=>{
@@ -319,6 +321,7 @@ function _setGuidedTourBackgroundLocked(locked,surface=null){
     if(element.isConnected) element.inert=wasInert;
   });
   _guidedTourBackgroundStates=[];
+  window.maybeShowEmptyGlyphTutorial?.();
 }
 
 function _guidedTourFocusables(){

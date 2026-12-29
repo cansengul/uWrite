@@ -4,11 +4,15 @@ User-visible changes to uWrite.
 
 ## [Unreleased]
 
+
+## [1.7.0] - 2026-12-29
+
 ### Added
 - Let users with verified uWrite accounts transfer MagicWrite data using a six-digit code sent to their previous email address; eligible accounts receive a one-time 7-day uMate Plus trial per MagicWrite account.
 - Remember a started MagicWrite transfer on the uWrite account and reopen the transfer screen after signing in again.
 - Let users send the transfer confirmation code to their uWrite address when it matches their MagicWrite email.
 - Let users continue with Google directly from the MagicWrite transfer, sign-in, and registration screens.
+- Let users edit saved paper colors and apply their background, line, and accent colors immediately.
 
 ### Changed
 - Show the “Erstellt von Can Şengül” copyright notice on the landing page and in settings with an automatically updated current year.
@@ -23,10 +27,11 @@ User-visible changes to uWrite.
 - Align the account avatar and label to the left in the account pill and loading skeleton, and style the skeleton avatar to match the sync ring.
 - Center the account name beside the avatar and refine the round avatar skeleton.
 - Delete non-admin accounts immediately from the admin dashboard; keep cleanup running only when active background work must finish.
+- Send support email notifications only when a message remains unread for three minutes.
 
 ### Fixed
 - Explain transfer-code failures in plain language and suggest checking the MagicWrite email address.
-- Make MagicWrite transfer confirmation-code emails work with the configured project credentials.
+- Make MagicWrite transfer confirmation-code emails send reliably.
 - Keep MagicWrite transfer confirmation working when started from uWrite's newer domain.
 - Prevent MagicWrite transfer sign-in requests from being handled as empty uMate chat messages.
 - Allow MagicWrite transfer-code requests to work on local network addresses in Firefox.
@@ -34,6 +39,7 @@ User-visible changes to uWrite.
 - Use the correct sign-in configuration when requesting MagicWrite transfer codes.
 - Ensure deleting an account manually also removes its associated support conversations.
 - Keep unverified accounts blocked and automatically detect email verification after a page reload.
+- Keep support message sending responsive on local network pages in browsers without secure-context UUID support.
 
 ## [1.6.2] - 2026-12-27
 

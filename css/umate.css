@@ -83,8 +83,7 @@
 #shell:not(.compose-mode) ~ #umate-launcher,
 #shell:has(.text-bar.is-fullscreen) ~ #umate-launcher { display:none }
 #shell:has(#txt:focus) #umate-expand-button,
-#shell:has(#txt:focus) ~ #umate-launcher,
-#shell:has(#txt:focus) .account-admin-tab {
+#shell:has(#txt:focus) ~ #umate-launcher {
   opacity:0;
   transform:translateX(18px);
   pointer-events:none;
@@ -366,6 +365,11 @@
   padding:12px;
   background:var(--paper);
 }
+#settings-plan-card-host > .account-plan-card {
+  border-radius:0;
+  padding:0;
+  background:transparent;
+}
 .account-plan-summary,.account-plan-controls,.account-admin-code-result {
   display:flex;
   align-items:center;
@@ -396,10 +400,198 @@
 .account-plan-message:empty { display:none }
 .account-plan-message.is-error { color:var(--destructive) }
 .account-plan-expiry:empty { display:none }
+.account-plan-expiry { margin-top:3px;color:var(--ink-soft);font-size:10px }
+.account-current-plan {
+  display:flex;
+  min-width:0;
+  min-height:42px;
+  align-items:center;
+  flex:1;
+  gap:8px;
+  border:1px solid var(--ui-border);
+  border-radius:12px;
+  padding:10px 12px;
+  background:var(--umate-summary-fill);
+}
+.account-current-plan > strong { color:var(--ink);font-size:12px;font-weight:700 }
+.account-avatar-initial {
+  box-sizing:border-box;
+  background:var(--accent)!important;
+  color:#fff!important;
+  font-size:15px;
+  font-weight:750;
+  line-height:1;
+  letter-spacing:-.02em;
+}
+.account-plan-row {
+  display:flex;
+  align-items:stretch;
+  gap:8px;
+  width:100%;
+}
+.account-plan-manage {
+  display:flex;
+  min-height:42px;
+  flex:0 0 auto;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+  border:1px solid rgba(0,139,253,.18);
+  border-radius:12px;
+  padding:10px 12px;
+  background:var(--accent-lt);
+  color:var(--accent);
+  font:600 11px var(--app-font);
+  cursor:pointer;
+}
+.account-actions-grid {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:8px;
+}
+.account-action-btn {
+  display:flex;
+  min-height:42px;
+  align-items:center;
+  justify-content:center;
+  gap:7px;
+  border:1px solid var(--ui-border);
+  border-radius:12px;
+  padding:9px 10px;
+  background:var(--umate-summary-fill);
+  color:var(--ink);
+  font:600 11px var(--app-font);
+  cursor:pointer;
+}
+.account-action-btn svg { width:14px;height:14px }
+.account-action-btn.danger { border-color:color-mix(in srgb,var(--destructive) 24%,var(--ui-border));color:var(--destructive);background:color-mix(in srgb,var(--destructive) 6%,var(--paper)) }
+.account-action-delete { grid-column:1 / -1 }
 .account-plan-grid {
   display:grid;
   grid-template-columns:repeat(3,minmax(0,1fr));
   gap:7px;
+}
+.account-plan-table-wrap {
+  min-width:0;
+  overflow-x:hidden;
+  border:1px solid var(--ui-border);
+  border-radius:14px;
+  background:var(--umate-summary-fill);
+}
+.account-plan-table {
+  width:100%;
+  min-width:0;
+  border-collapse:separate;
+  border-spacing:0;
+  table-layout:fixed;
+  color:var(--ink);
+  font-size:11px;
+}
+.account-plan-table th,
+.account-plan-table td {
+  border-right:1px solid var(--ui-border);
+  border-bottom:1px solid var(--ui-border);
+  padding:10px 9px;
+  text-align:center;
+  vertical-align:middle;
+  overflow-wrap:anywhere;
+  white-space:normal;
+}
+.account-plan-table th:first-child,
+.account-plan-table td:last-child {
+  border-right:0;
+}
+.account-plan-table tr:last-child th,
+.account-plan-table tr:last-child td {
+  border-bottom:0;
+}
+.account-plan-table thead th {
+  height:118px;
+  background:var(--umate-control-fill);
+  font-weight:600;
+  vertical-align:top;
+}
+.account-plan-table thead th:first-child {
+  width:28%;
+  text-align:left;
+  vertical-align:middle;
+  color:var(--ink-soft);
+  font-size:10px;
+  text-transform:uppercase;
+  letter-spacing:.05em;
+}
+.account-plan-table tbody th {
+  text-align:left;
+  color:var(--ink-soft);
+  font-weight:600;
+  background:color-mix(in srgb,var(--umate-summary-fill) 72%,var(--paper));
+}
+.account-plan-table-tier {
+  display:block;
+  margin:5px 0 7px;
+  font-size:12px;
+  font-weight:800;
+}
+.account-plan-table thead th > strong {
+  display:block;
+  color:var(--accent);
+  font-size:clamp(10px,2.7vw,15px);
+  line-height:1.25;
+}
+.account-plan-table thead th.account-plan-sale-active > strong { color:var(--destructive) }
+.account-plan-table thead th > small {
+  display:block;
+  margin-top:5px;
+  color:var(--ink-soft);
+  font-size:9px;
+}
+.account-plan-table-featured {
+  background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 12%,var(--umate-control-fill)),var(--umate-control-fill))!important;
+  box-shadow:inset 0 3px 0 var(--accent);
+}
+.account-plan-table-highlight {
+  color:var(--accent);
+  background:color-mix(in srgb,var(--accent) 7%,transparent);
+  font-weight:800;
+}
+.account-plan-table .account-plan-badge {
+  display:inline-block;
+  margin:0 0 2px;
+  font-size:8px!important;
+}
+.account-plan-table .account-plan-offer {
+  display:grid;
+  justify-items:center;
+  gap:3px;
+  margin-top:5px;
+  min-width:0;
+}
+.account-plan-table .account-plan-offer-prices {
+  display:flex;
+  width:100%;
+  min-width:0;
+  align-items:baseline;
+  justify-content:center;
+  gap:5px;
+  flex-wrap:wrap;
+  color:var(--destructive);
+  font-size:8px;
+}
+.account-plan-table .account-plan-offer-prices s { color:var(--destructive);font-size:8px }
+.account-plan-table .account-plan-offer-prices strong {
+  color:var(--destructive);
+  font-size:9px;
+  white-space:nowrap;
+}
+.account-plan-table .account-plan-offer small {
+  display:flex;
+  min-width:0;
+  align-items:center;
+  gap:4px;
+  justify-content:center;
+  color:var(--destructive);
+  font-size:8px;
+  line-height:1.25;
 }
 .account-plan-option {
   position:relative;
@@ -431,12 +623,7 @@
 .account-plan-offer-exclusive { border-radius:10px;padding:6px 7px;background:color-mix(in srgb,var(--accent) 9%,var(--paper));color:var(--accent) }
 .account-plan-offer-exclusive strong { color:var(--accent);font-size:12px }
 .account-plan-offer small { display:flex;align-items:center;flex-wrap:wrap;gap:4px }
-.plan-countdown-clock { display:inline-flex;align-items:center;height:1.25em;overflow:hidden;gap:1px;border-radius:5px;padding:1px 4px;background:color-mix(in srgb,var(--destructive) 8%,var(--paper));font-variant-numeric:tabular-nums;font-weight:750;letter-spacing:.02em }
-.plan-countdown-digit { display:inline-block;transform-origin:center; }
-.plan-countdown-digit.is-changing-down { animation:plan-countdown-roll-down .32s cubic-bezier(.2,.75,.25,1) }
-.plan-countdown-digit.is-changing-up { animation:plan-countdown-roll-up .32s cubic-bezier(.2,.75,.25,1) }
-@keyframes plan-countdown-roll-down { 0%{opacity:0;transform:translateY(-70%) scale(.88)} 100%{opacity:1;transform:translateY(0) scale(1)} }
-@keyframes plan-countdown-roll-up { 0%{opacity:0;transform:translateY(70%) scale(.88)} 100%{opacity:1;transform:translateY(0) scale(1)} }
+.plan-countdown-clock { display:inline-block;flex:0 0 auto;color:var(--destructive);font-variant-numeric:tabular-nums;font-weight:750;letter-spacing:0;white-space:nowrap }
 .account-plan-option-featured {
   border-color:rgba(101,170,255,.58);
   background:linear-gradient(145deg,rgba(101,170,255,.16),var(--umate-summary-fill));
@@ -562,6 +749,12 @@
 .account-support-message p { margin:0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5;font-size:13px }
 .account-support-empty { align-self:center;margin:auto;color:var(--ink-soft);font-size:12px;text-align:center }
 @media (max-width:520px) {
+  .account-plan-table-wrap { border-radius:12px }
+  .account-plan-table { min-width:0;font-size:9px }
+  .account-plan-table th,.account-plan-table td { padding:7px 4px }
+  .account-plan-table thead th:first-child { width:27%;font-size:8px }
+  .account-plan-table-tier { font-size:10px }
+  .account-plan-table .account-plan-badge { white-space:normal;line-height:1.2 }
   .account-plan-grid { grid-template-columns:1fr }
   .account-plan-option { min-height:82px }
   .account-support-thread-messages { min-height:180px;max-height:42vh;padding:11px }
@@ -2173,7 +2366,7 @@ body.umate-text-diff-fullscreen > :not(#umate-text-diff-fullscreen) {
 .umate-text-tool-brand strong {
   font-size:15px;
 }
-.umate-text-beta-badge {
+.early-access-badge {
   padding:2px 7px;
   border:1px solid var(--accent);
   border-radius:999px;

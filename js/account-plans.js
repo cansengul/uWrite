@@ -1,4 +1,5 @@
 import { normalizeEmailName } from './email-utils.js';
+import { createUMateId } from './umate-ids.js';
 
 const ACCOUNT_API_URL = `${(window.UMATE_WORKER_URL || 'https://umate-api.canmatteo.workers.dev/').replace(/\/+$/, '')}`;
 const SALES_OFFER_PRICES = Object.freeze({
@@ -92,32 +93,56 @@ async function accountApi(path, { method = 'GET', body } = {}) {
     if (capabilities?.timedAdminGrants !== true) throw outdatedAdminWorkerError();
   }
   const user = currentAccountUser();
-  const headers = { Authorization: `Bearer ${await user.getIdToken()}` };
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
-  const response = await fetch(`${ACCOUNT_API_URL}${path}`, {
-    method,
-    headers,
-    ...(path.startsWith('/support/') || path.startsWith('/admin/support/') ? { cache: 'no-store' } : {}),
-    body: body === undefined ? undefined : JSON.stringify(body)
-  });
-  if ((response.status === 404 || response.status === 405) &&
-      ['/admin/capabilities', '/admin/mail-status', '/admin/sales-automation', '/admin/gift-codes'].includes(path.split('?')[0])) {
-    throw outdatedAdminWorkerError();
-  }
-  let result;
+  const timeoutMs = path === '/admin/sales-automation' ? 120000 : 30000;
+  const controller = new AbortController();
+  let timeoutId;
   try {
-    result = await response.json();
-  } catch {
-    const error = new Error(`Der Kontodienst hat eine ungültige Antwort geliefert (HTTP ${response.status}).`);
-    error.status = response.status;
+    const request = (async () => {
+      const headers = { Authorization: `Bearer ${await user.getIdToken()}` };
+      if (body !== undefined) headers['Content-Type'] = 'application/json';
+      const response = await fetch(`${ACCOUNT_API_URL}${path}`, {
+        method,
+        headers,
+        ...(path.startsWith('/support/') || path.startsWith('/admin/support/') ? { cache: 'no-store' } : {}),
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: controller.signal
+      });
+      if ((response.status === 404 || response.status === 405) &&
+          ['/admin/capabilities', '/admin/mail-status', '/admin/sales-automation', '/admin/gift-codes'].includes(path.split('?')[0])) {
+        throw outdatedAdminWorkerError();
+      }
+      let result;
+      try {
+        result = await response.json();
+      } catch {
+        const error = new Error(`Der Kontodienst hat eine ungültige Antwort geliefert (HTTP ${response.status}).`);
+        error.status = response.status;
+        throw error;
+      }
+      if (!response.ok) {
+        const error = new Error(result.error || `Kontofunktion fehlgeschlagen (HTTP ${response.status}).`);
+        error.status = response.status;
+        throw error;
+      }
+      return result;
+    })();
+    const timeout = new Promise((_, reject) => {
+      timeoutId = setTimeout(() => {
+        controller.abort();
+        reject(new Error('Kontodienst-Timeout.'));
+      }, timeoutMs);
+    });
+    return await Promise.race([request, timeout]);
+  } catch (error) {
+    if (controller.signal.aborted) {
+      throw new Error(window.getAppLanguage?.() === 'en'
+        ? 'The account service did not respond in time. Please try again.'
+        : 'Der Kontodienst hat nicht rechtzeitig geantwortet. Bitte versuche es erneut.');
+    }
     throw error;
+  } finally {
+    clearTimeout(timeoutId);
   }
-  if (!response.ok) {
-    const error = new Error(result.error || `Kontofunktion fehlgeschlagen (HTTP ${response.status}).`);
-    error.status = response.status;
-    throw error;
-  }
-  return result;
 }
 
 async function getAccountSalesOverview() {
@@ -126,7 +151,11 @@ async function getAccountSalesOverview() {
     if (!overview?.preferences || !overview.sales || !overview.pricing) {
       throw new Error('Der Kontodienst hat eine ungültige Übersicht geliefert.');
     }
-    return overview;
+    const planWelcome = overview.planWelcome ?? null;
+    if (planWelcome !== null && (!planWelcome || ![null, 'plus', 'pro'].includes(planWelcome.tier))) {
+      throw new Error('Der Kontodienst hat einen ungültigen Begrüßungsstatus geliefert.');
+    }
+    return { ...overview, planWelcome };
   } catch (error) {
     if (error.status !== 404 && error.status !== 405) throw error;
     const [preferences, sales, pricing] = await Promise.all([
@@ -134,7 +163,7 @@ async function getAccountSalesOverview() {
       accountApi('/sales/offer'),
       accountApi('/sales/pricing')
     ]);
-    return { preferences, sales, pricing };
+    return { preferences, sales, pricing, planWelcome: null };
   }
 }
 
@@ -147,6 +176,50 @@ function showPlanMessage(message, isError = false, target = 'acct-plan-message')
   if (!element) return;
   element.textContent = message;
   element.classList.toggle('is-error', isError);
+}
+
+function getPlanWelcomeContent(tier, language = window.getAppLanguage?.()) {
+  const english = language === 'en';
+  const features = {
+    plus: {
+      de: ['28.000 KI-Credits täglich', '110.000 KI-Credits pro Woche', '30 Arbeitsblätter täglich', '3 Anfragen pro Minute'],
+      en: ['28,000 AI credits per day', '110,000 AI credits per week', '30 worksheets per day', '3 requests per minute']
+    },
+    pro: {
+      de: ['45.000 KI-Credits täglich', '180.000 KI-Credits pro Woche', '100 Arbeitsblätter täglich', '4 Anfragen pro Minute'],
+      en: ['45,000 AI credits per day', '180,000 AI credits per week', '100 worksheets per day', '4 requests per minute']
+    }
+  }[tier];
+  if (!features) throw new Error('Der aktivierte Tarif ist ungültig.');
+  return {
+    title: english ? `Your uMate ${tier.toUpperCase()} plan is active!` : `Dein uMate ${tier.toUpperCase()}-Tarif ist aktiv!`,
+    description: english ? 'These features are now available to you:' : 'Diese Funktionen stehen dir jetzt zur Verfügung:',
+    features: features[english ? 'en' : 'de']
+  };
+}
+
+function showPlanActivationWelcome(tier, uid) {
+  const dialog = document.getElementById('plan-activation-dialog');
+  if (!dialog) {
+    showPlanMessage(`${({ plus: 'Plus', pro: 'Pro' })[tier] || 'Tarif'} aktiviert.`);
+    return;
+  }
+  const content = getPlanWelcomeContent(tier);
+  const title = document.getElementById('plan-activation-title');
+  const description = document.getElementById('plan-activation-description');
+  const featureList = document.getElementById('plan-activation-features');
+  if (title) title.textContent = content.title;
+  if (description) description.textContent = content.description;
+  if (featureList) {
+    featureList.replaceChildren(...content.features.map(feature => {
+      const item = document.createElement('li');
+      item.textContent = feature;
+      return item;
+    }));
+  }
+  if (uid) dialog.dataset.pendingWelcomeUid = uid;
+  if (!dialog.open) dialog.showModal();
+  if (window.lucide) lucide.createIcons();
 }
 
 function closeAdminSelect(restoreFocus = false) {
@@ -937,10 +1010,17 @@ function renderSalesOffer(offer, pricing, serverNow, campaignOffers) {
   for (const tier of ['plus', 'pro']) {
     const banner = document.getElementById(`acct-plan-offer-${tier}`);
     const price = document.getElementById(`acct-plan-price-${tier}`);
-    if (banner) banner.hidden = true;
+    if (banner) {
+      banner.hidden = true;
+      banner.closest('th')?.classList.remove('account-plan-sale-active');
+    }
     if (price) price.textContent = `${formatPrice(regularPrices[tier])} ${window.getAppLanguage?.() === 'en' ? '/ year' : '/ Jahr'}`;
   }
   const offers = Array.isArray(campaignOffers) ? campaignOffers : offer ? [offer] : [];
+  const toolbarIndicator=document.getElementById('settings-plan-indicator');
+  const categoryIndicator=document.getElementById('settings-category-plan-indicator');
+  if(toolbarIndicator) toolbarIndicator.hidden=offers.length===0;
+  if(categoryIndicator) categoryIndicator.hidden=offers.length===0;
   if (!offers.length) return;
   const seen = new Set();
   for (const item of offers) {
@@ -966,18 +1046,14 @@ function renderSalesOffer(offer, pricing, serverNow, campaignOffers) {
     const regularPrice = document.getElementById(`acct-plan-regular-${item.tier}`);
     const discountPrice = document.getElementById(`acct-plan-discount-${item.tier}`);
     if (!banner || !price || !regularPrice || !discountPrice) continue;
-    price.textContent = window.getAppLanguage?.() === 'en' ? 'Limited-time offer' : 'Aktives Angebot';
+    const english = window.getAppLanguage?.() === 'en';
+    price.textContent = `${formatPrice(item.offerPriceCents)} ${english ? '/ year' : '/ Jahr'}`;
+    banner.closest('th')?.classList.add('account-plan-sale-active');
     regularPrice.textContent = formatPrice(item.regularPriceCents);
     const savingPercent = Math.max(0, Math.round(
       (item.regularPriceCents - item.offerPriceCents) / item.regularPriceCents * 100
     ));
-    const savingLabel = item.upgradeDiscount
-      ? (window.getAppLanguage?.() === 'en'
-        ? `Exclusive Plus upgrade · −${savingPercent}%`
-        : `Exklusives Plus-Upgrade · −${savingPercent}%`)
-      : `−${savingPercent}%`;
-    discountPrice.textContent = `${formatPrice(item.offerPriceCents)} · ${savingLabel} ${window.getAppLanguage?.() === 'en' ? '/ year' : '/ Jahr'}`;
-    banner.classList?.toggle?.('account-plan-offer-exclusive', item.upgradeDiscount === true);
+    discountPrice.textContent = `−${savingPercent}%`;
     banner.hidden = false;
   }
 
@@ -992,6 +1068,7 @@ function renderSalesOffer(offer, pricing, serverNow, campaignOffers) {
       const remaining = item.expiresAt - (serverNow + performance.now() - receivedAt);
       if (remaining <= 0) {
         banner.hidden = true;
+        banner.closest('th')?.classList.remove('account-plan-sale-active');
         price.textContent = `${formatPrice(item.regularPriceCents)} ${window.getAppLanguage?.() === 'en' ? '/ year' : '/ Jahr'}`;
         countdown.textContent = '';
         continue;
@@ -1002,42 +1079,25 @@ function renderSalesOffer(offer, pricing, serverNow, campaignOffers) {
       const minutes = Math.floor((totalSeconds % 3600) / 60);
       const seconds = totalSeconds % 60;
       const clock = [hours, minutes, seconds].map(value => String(value).padStart(2, '0')).join(':');
-      const expiryText = window.getAppLanguage?.() === 'en'
+      const english = window.getAppLanguage?.() === 'en';
+      const expiryText = english
         ? `Offer expires in ${clock}`
         : `Angebot endet in ${clock}`;
-      const upgradeText = item.upgradeDiscount
-        ? (window.getAppLanguage?.() === 'en' ? 'Extra discount for Plus · ' : 'Extra-Rabatt für Plus · ') : '';
       countdown.replaceChildren();
-      if (upgradeText) {
-        countdown.append(document.createTextNode(upgradeText));
-      }
-      const prefix = document.createTextNode(
-        window.getAppLanguage?.() === 'en' ? 'Offer expires in ' : 'Angebot endet in '
-      );
-      countdown.append(prefix);
       const clockNode = document.createElement('span');
       clockNode.className = 'plan-countdown-clock';
       clockNode.setAttribute('aria-label', expiryText);
-      for (let index = 0; index < clock.length; index++) {
-        const char = clock[index];
-        if (char === ':') {
-          clockNode.append(document.createTextNode(':'));
-          continue;
-        }
-        const digit = document.createElement('span');
-        digit.className = 'plan-countdown-digit';
-        digit.textContent = char;
-        if (countdown.dataset.clock && countdown.dataset.clock[index] !== char) {
-          digit.classList.add(index % 2 ? 'is-changing-down' : 'is-changing-up');
-        }
-        clockNode.append(digit);
-      }
+      clockNode.textContent = clock;
+      countdown.append(document.createTextNode(english ? 'Ends in ' : 'Noch '));
       countdown.append(clockNode);
-      countdown.dataset.clock = clock;
     }
     if (!active && salesOfferTimer) {
       clearInterval(salesOfferTimer);
       salesOfferTimer = null;
+      const toolbarIndicator=document.getElementById('settings-plan-indicator');
+      const categoryIndicator=document.getElementById('settings-category-plan-indicator');
+      if(toolbarIndicator) toolbarIndicator.hidden=true;
+      if(categoryIndicator) categoryIndicator.hidden=true;
     }
   };
   updateCountdown();
@@ -1049,7 +1109,7 @@ async function refreshSalesPlanUI(expectedUid) {
   if (!consent) return;
   consent.disabled = true;
   try {
-    let { preferences, sales: result, pricing } = await getAccountSalesOverview();
+    let { preferences, sales: result, pricing, planWelcome } = await getAccountSalesOverview();
     if (currentAccountUser().uid !== expectedUid) return;
     const language = window.getAppLanguage?.() === 'en' ? 'en' : 'de';
     if (preferences.language !== language) {
@@ -1061,6 +1121,7 @@ async function refreshSalesPlanUI(expectedUid) {
     consent.checked = preferences.marketingConsent === true;
     marketingPreferencesLoaded = true;
     renderSalesOffer(result.offer || null, pricing, result.serverNow, result.offers);
+    if (planWelcome?.tier) showPlanActivationWelcome(planWelcome.tier, expectedUid);
   } catch (error) {
     showPlanMessage(error.message, true, 'acct-marketing-message');
   } finally {
@@ -1106,7 +1167,7 @@ async function refreshPlanAccountUI() {
   const adminHint = getAdminHint(user.uid);
   adminLauncher.hidden = adminHint === false;
   if (adminHint === true) startAdminSupportNotificationPolling(user.uid);
-  else if (adminHint === null) void discoverAdminAccount(user.uid);
+  else void discoverAdminAccount(user.uid);
   await refreshSalesPlanUI(user.uid);
   try {
     await window.refreshUMateQuota?.();
@@ -1566,7 +1627,13 @@ function buildAdminUserRow(user) {
     revokeTier.className = 'smodal-btn';
     revokeTier.textContent = 'Tarif zurückrufen';
     revokeTier.addEventListener('click', async () => {
-      if (!window.confirm(`Den Tarif von ${user.email || user.uid} beenden und auf Free setzen?`)) return;
+      const confirmed = await window.showConfirmationDialog({
+        title: 'Tarif zurücksetzen?',
+        description: `Den Tarif von ${user.email || user.uid} beenden und auf Free setzen?`,
+        confirmLabel: 'Tarif zurücksetzen',
+        confirmIcon: 'rotate-ccw'
+      });
+      if (!confirmed) return;
       setBusy(revokeTier, true, '…');
       try {
         await accountApi('/admin/revoke-tier', {
@@ -1839,6 +1906,22 @@ function openPlanRequest(tier) {
 function initializeAccountPlanUi() {
   document.querySelectorAll('#acct-admin-dashboard select').forEach(enhanceAdminSelect);
   enhanceAdminNumberInput(document.getElementById('acct-gift-duration'));
+  document.getElementById('plan-activation-close')?.addEventListener('click', () => {
+    document.getElementById('plan-activation-dialog')?.close();
+  });
+  document.getElementById('plan-activation-dialog')?.addEventListener('close', async event => {
+    const dialog = event.currentTarget;
+    const uid = dialog.dataset.pendingWelcomeUid;
+    delete dialog.dataset.pendingWelcomeUid;
+    if (!uid) return;
+    try {
+      if (currentAccountUser().uid !== uid) return;
+      await accountApi('/account/plan-welcome/ack', { method: 'POST' });
+    } catch (error) {
+      const message = window.translateAppText?.(error.message) || error.message;
+      window.showToast?.(message);
+    }
+  });
 
   let supportRequestId = null;
   const supportForm = document.getElementById('acct-support-thread-form');
@@ -1872,9 +1955,9 @@ function initializeAccountPlanUi() {
     supportForm.dataset.sending = 'true';
     updateSupportSendButton(supportForm, messageInput);
     if (buttonLabel) buttonLabel.textContent = window.getAppLanguage?.() === 'en' ? 'Sending…' : 'Sendet…';
-    supportRequestId ||= crypto.randomUUID();
     try {
-      await accountApi('/support/thread', {
+      supportRequestId ||= createUMateId();
+      const result = await accountApi('/support/thread', {
         method: 'POST',
         body: {
           requestId: supportRequestId, message,
@@ -1887,8 +1970,13 @@ function initializeAccountPlanUi() {
       resizeSupportComposerTextarea(messageInput);
       if (planInput) planInput.value = '';
       const sentMessage = window.getAppLanguage?.() === 'en' ? 'Message sent.' : 'Nachricht gesendet.';
-      window.showToast?.(window.translateAppText?.(sentMessage) || sentMessage);
-      await loadUserSupportThread(undefined, { markRead: true }).catch(error =>
+      const notificationWarning = result.notificationQueued === false
+        ? window.getAppLanguage?.() === 'en'
+          ? 'Your message was saved, but the support email notification could not be queued.'
+          : 'Nachricht gespeichert, aber die E-Mail-Benachrichtigung an den Support konnte nicht eingereiht werden.'
+        : '';
+      window.showToast?.(window.translateAppText?.(notificationWarning || sentMessage) || notificationWarning || sentMessage);
+      void loadUserSupportThread(undefined, { markRead: true }).catch(error =>
         window.showToast?.(`${sentMessage} ${error.message}`));
     } catch (error) {
       window.showToast?.(window.translateAppText?.(error.message) || error.message);
@@ -1922,10 +2010,11 @@ function initializeAccountPlanUi() {
     if (!code) return;
     setBusy(button, true, 'Prüft…');
     try {
-      const result = await accountApi('/redeem', { method: 'POST', body: { code } });
+      await accountApi('/redeem', { method: 'POST', body: { code } });
       if (input) input.value = '';
-      showPlanMessage(`${({ plus: 'Plus', pro: 'Pro' })[result.tier] || 'Tarif'} aktiviert.`);
+      showPlanMessage('');
       await window.refreshUMateQuota?.(true);
+      await refreshSalesPlanUI(currentAccountUser().uid);
     } catch (error) {
       showPlanMessage(error.message, true);
     } finally {
@@ -2046,8 +2135,8 @@ function initializeAccountPlanUi() {
     if (!window.confirm(confirmation)) return;
     const button = campaignForm.querySelector('button[type="submit"]');
     setBusy(button, true, '…');
-    campaignRequestId ||= crypto.randomUUID();
     try {
+      campaignRequestId ||= createUMateId();
       const result = await accountApi('/admin/sales-campaign', {
         method: 'POST', body: { level, requestId: campaignRequestId }
       });
@@ -2104,18 +2193,18 @@ function initializeAccountPlanUi() {
     }
     const button = emailTestForm.querySelector('button[type="submit"]');
     setBusy(button, true, english ? 'Sending…' : 'Sendet…');
-    emailTestRequestId ||= crypto.randomUUID();
-    const payload = {
-      type,
-      language: english ? 'en' : 'de',
-      requestId: emailTestRequestId,
-      ...(isSales ? { level: document.getElementById('acct-email-test-level')?.value } : {}),
-      ...(isSupport ? { subject, message } : {}),
-      ...(type === 'support-notification'
-        ? { planTier: document.getElementById('acct-email-test-plan-tier')?.value || '' }
-        : {})
-    };
     try {
+      emailTestRequestId ||= createUMateId();
+      const payload = {
+        type,
+        language: english ? 'en' : 'de',
+        requestId: emailTestRequestId,
+        ...(isSales ? { level: document.getElementById('acct-email-test-level')?.value } : {}),
+        ...(isSupport ? { subject, message } : {}),
+        ...(type === 'support-notification'
+          ? { planTier: document.getElementById('acct-email-test-plan-tier')?.value || '' }
+          : {})
+      };
       await accountApi('/admin/email-test', { method: 'POST', body: payload });
       emailTestRequestId = null;
       showPlanMessage(english
@@ -2141,8 +2230,8 @@ function initializeAccountPlanUi() {
     const message = document.getElementById('acct-manual-mail-body')?.value;
     const button = manualForm.querySelector('button[type="submit"]');
     setBusy(button, true, '…');
-    manualRequestId ||= crypto.randomUUID();
     try {
+      manualRequestId ||= createUMateId();
       await accountApi('/admin/manual-mail', {
         method: 'POST', body: { uid, subject, message, requestId: manualRequestId }
       });
@@ -2173,8 +2262,8 @@ function initializeAccountPlanUi() {
     supportReplyForm.dataset.sending = 'true';
     updateSupportSendButton(supportReplyForm, messageInput);
     setBusy(button, true, window.getAppLanguage?.() === 'en' ? 'Sending…' : 'Sendet…');
-    supportReplyRequestId ||= crypto.randomUUID();
     try {
+      supportReplyRequestId ||= createUMateId();
       await accountApi('/admin/support/reply', {
         method: 'POST', body: { uid: selectedSupportUid, message, requestId: supportReplyRequestId }
       });

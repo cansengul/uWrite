@@ -121,6 +121,15 @@ const en = {
   'Papierart': 'Paper type',
   'Liniert': 'Lined',
   'Rote Linie am linken Rand': 'Red margin line on the left',
+  'Realistische Schrift': 'Realistic handwriting',
+  'Realistic Write': 'Realistic Write',
+  'Gibt deiner Handschrift natürliche Variationen bei Form, Größe, Abstand und Bewegung.': 'Adds natural variation in shape, size, spacing, and movement to your handwriting.',
+  'Realistic Write aktivieren': 'Enable Realistic Write',
+  'Richte deine Handschrift ein': 'Set up your handwriting',
+  'Nimm zuerst ein paar Zeichen auf: starte den Schnellscan, zeichne jedes Zeichen an den Hilfslinien entlang und speichere es als Variante.': 'Start by capturing a few characters: launch Quick Scan, draw each character along the guides, and save it as a variant.',
+  'Später': 'Later',
+  'Einrichten öffnen': 'Open setup',
+  'Realistic Write erzeugt natürliche Varianten und Bewegungen in deiner Handschrift.': 'Realistic Write creates natural variations and movement in your handwriting.',
   'Kariert': 'Grid',
   'Punkte': 'Dotted',
   'Leer': 'Blank',
@@ -292,6 +301,7 @@ const en = {
   'Support-Verlauf': 'Support conversation',
   'Nachrichten und Antworten im Konto verwalten': 'Manage messages and replies in your account',
   'Support-Verlauf öffnen': 'Open support conversation',
+  'Schreib uns direkt hier. Nachrichten und Antworten erscheinen in diesem Verlauf. Wenn eine Nachricht nach drei Minuten ungelesen bleibt, senden wir eine E-Mail.': 'Message us here. Messages and replies appear in this conversation. If a message stays unread for three minutes, we will send an email.',
   'Alternativ per E-Mail schreiben': 'Alternatively, write by email',
   'E-Mail-Antworten außerhalb der App werden derzeit nicht automatisch im Verlauf angezeigt.': 'Email replies outside the app are not currently added to the conversation automatically.',
   'Für Support-Benachrichtigungen ist keine gültige Admin-E-Mail konfiguriert.': 'No valid admin email is configured for support notifications.',
@@ -597,7 +607,7 @@ const en = {
   'Erneut senden': 'Resend',
   '← Andere Methode wählen': '← Choose another method',
   'Speicherplatz voll': 'Storage full',
-  'Der Cloud-Speicher für deine Schriftdatenbank ist voll (1 MB). Exportiere deine Zeichen als Sicherung oder lösche einzelne Varianten, um Platz zu schaffen.': 'Cloud storage for your handwriting database is full (1 MB). Export your characters as a backup or delete individual variants to free up space.',
+  'Der Cloud-Speicher für deine Schriftdatenbank ist voll (512 KiB). Exportiere deine Zeichen als Sicherung oder lösche einzelne Varianten, um Platz zu schaffen.': 'Cloud storage for your handwriting database is full (512 KiB). Export your characters as a backup or delete individual variants to free up space.',
   'Schließen': 'Close',
   'Zeichen-Konflikt': 'Character conflict',
   'Lokal': 'Local',
@@ -1053,7 +1063,6 @@ const en = {
   'Token-Signatur ungültig.': 'Invalid token signature.',
   'Bitte bestätige zuerst deine E-Mail-Adresse.': 'Please verify your email address first.',
   "E-Mail-Aliasse mit '+' sind nicht erlaubt.": "Email aliases containing '+' are not allowed.",
-  'Wegwerf-E-Mail-Adressen sind nicht erlaubt.': 'Disposable email addresses are not allowed.',
   'Gemini-API-Schlüssel sind nicht konfiguriert.': 'Gemini API keys are not configured.',
   'Das globale tägliche Gemini-Tokenlimit ist erreicht.': 'The global daily Gemini token limit has been reached.',
   'Das tägliche Tokenlimit aller Gemini-API-Konten ist erreicht.': 'The daily token limit for all Gemini API accounts has been reached.',
@@ -1561,7 +1570,9 @@ function setLanguage(nextLanguage) {
   const select = document.getElementById('language-select');
   if (select) select.setAttribute('aria-expanded','false');
   const value=document.getElementById('language-select-value');
-  if(value) value.textContent=language==='en'?'🇬🇧 English':'🇩🇪 Deutsch';
+  if(value) value.innerHTML=language==='en'
+    ?'<span class="language-flag language-flag-en" aria-hidden="true"></span> English'
+    :'<span class="language-flag language-flag-de" aria-hidden="true"></span> Deutsch';
   document.getElementById('language-select-menu')?.setAttribute('hidden','');
   translateTree(document);
   window.dispatchEvent(new CustomEvent('uwrite-language-change', { detail: { language } }));
@@ -1574,7 +1585,9 @@ document.documentElement.lang = language;
 const languageSelect = document.getElementById('language-select');
 if (languageSelect) {
   const value=document.getElementById('language-select-value');
-  if(value) value.textContent=language==='en'?'🇬🇧 English':'🇩🇪 Deutsch';
+  if(value) value.innerHTML=language==='en'
+    ?'<span class="language-flag language-flag-en" aria-hidden="true"></span> English'
+    :'<span class="language-flag language-flag-de" aria-hidden="true"></span> Deutsch';
   languageSelect.addEventListener('click',()=>{
     const menu=document.getElementById('language-select-menu');
     if(!menu) return;

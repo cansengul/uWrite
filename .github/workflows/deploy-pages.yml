@@ -34,7 +34,7 @@ jobs:
           cp \
             js/i18n.js js/tab-transitions.js js/landing.js js/main.js \
             js/app-updates.js js/update-release-notes.mjs js/umate.js \
-            js/umate-time.js js/umate-retry.js js/umate-greetings.js \
+            js/umate-ids.js js/umate-time.js js/umate-retry.js js/umate-greetings.js \
             js/umate-text-tools.js js/score-gauge.js \
             js/umate-local-history.js js/umate-message-model.js \
             js/umate-markdown.js js/umate-scroll-state.js \
