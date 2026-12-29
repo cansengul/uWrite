@@ -281,6 +281,31 @@ async function resumeApprovedMagicWriteTransfer(targetUser=fbAuth?.currentUser){
   }
   if(!state||state.stage!=='approved'||!deviceIsOnline||magicWriteTransferInProgress||
      !targetUser||targetUser.uid!==state.targetUid) return;
+
+  try{
+    const endpoint=(window.UMATE_WORKER_URL||'https://umate-api.canmatteo.workers.dev/').replace(/\/+$/,'');
+    const response=await fetch(`${endpoint}/account/magicwrite-transfer-intent`,{
+      headers:{Authorization:`Bearer ${await targetUser.getIdToken()}`},
+      cache:'no-store'
+    });
+    let intent;
+    try{ intent=await response.json(); }
+    catch{ intent=null; }
+    if(response.ok&&intent?.pending===false){
+      hideMagicWriteTransferProgress();
+      localStorage.removeItem(MAGICWRITE_TRANSFER_STORAGE_KEY);
+      const legacyAuth=getLegacyFirebaseApp().auth();
+      if(legacyAuth.currentUser){
+        try{ await legacyAuth.signOut(); }
+        catch(error){ console.error('MagicWrite: Der veraltete Übertragungsstatus konnte nicht bereinigt werden.',error); }
+      }
+      updateMagicWriteTransferSection();
+      return;
+    }
+  }catch(error){
+    console.warn('MagicWrite: Der Übertragungswunsch konnte vor dem Fortsetzen nicht geprüft werden.',error);
+  }
+
   const legacyApp=getLegacyFirebaseApp();
   const legacyAuth=legacyApp.auth();
   const legacyUser=legacyAuth.currentUser;

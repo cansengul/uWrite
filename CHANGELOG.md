@@ -5,6 +5,7 @@ User-visible changes to uWrite.
 ## [Unreleased]
 
 - Prevent the completed MagicWrite transfer overlay from returning after a reload.
+- Ignore stale local transfer state once the account no longer has a pending transfer.
 
 ## [1.6.3] - 2026-12-27
 
