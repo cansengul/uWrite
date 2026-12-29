@@ -574,6 +574,7 @@ const en = {
   'Die MagicWrite-E-Mail ist bestätigt. Melde dich mit dem gewünschten uWrite-Konto an, um fortzufahren.': 'The MagicWrite email is confirmed. Sign in to the uWrite account that should receive the transfer.',
   'Die MagicWrite-E-Mail ist bestätigt, aber für ein anderes uWrite-Konto. Melde dich mit diesem Konto an, um fortzufahren.': 'The MagicWrite email is confirmed, but for a different uWrite account. Sign in with that account to continue.',
   'Deine MagicWrite-Daten wurden zu uWrite übertragen.': 'Your MagicWrite data has been transferred to uWrite.',
+  'Übertragung abgeschlossen': 'Transfer complete',
   'Diese Anmeldung überträgt keine MagicWrite-Daten': 'This sign-in does not transfer MagicWrite data',
   'Die normale Anmeldung überträgt keine MagicWrite-Daten. Erstelle zuerst ein uWrite-Konto oder melde dich an; danach kannst du die Übertragung unter Einstellungen > Übertragen starten.': 'Normal sign-in does not transfer MagicWrite data. First create or sign in to a uWrite account; then start the transfer under Settings > Transfer.',
   'Zurück zur Anmeldung': 'Back to sign-in',

@@ -123,7 +123,13 @@ function saveMagicWriteTransferState(state){
 function showMagicWriteTransferProgress(){
   const overlay=document.getElementById('magicwrite-transfer-progress');
   if(!overlay) throw new Error('Der Übertragungsfortschritt ist nicht verfügbar.');
+  const spinner=overlay.querySelector('.magicwrite-transfer-spinner');
+  const title=document.getElementById('magicwrite-transfer-progress-title');
   const description=document.getElementById('magicwrite-transfer-progress-description');
+  spinner?.classList.remove('is-success');
+  if(title){
+    title.textContent=transferText('MagicWrite-Daten werden übertragen');
+  }
   if(description){
     description.textContent=transferText('Deine Daten werden in dein uWrite-Konto übernommen.');
   }
@@ -131,9 +137,22 @@ function showMagicWriteTransferProgress(){
   document.body.classList.add('magicwrite-transfer-open');
 }
 
+function showMagicWriteTransferSuccess(){
+  const spinner=document.querySelector('#magicwrite-transfer-progress .magicwrite-transfer-spinner');
+  const title=document.getElementById('magicwrite-transfer-progress-title');
+  const description=document.getElementById('magicwrite-transfer-progress-description');
+  if(spinner) spinner.classList.add('is-success');
+  if(title) title.textContent=transferText('Übertragung abgeschlossen');
+  if(description) description.textContent=transferText('Deine MagicWrite-Daten wurden zu uWrite übertragen.');
+  return new Promise(resolve=>setTimeout(resolve,1400));
+}
+
 function hideMagicWriteTransferProgress(){
   const overlay=document.getElementById('magicwrite-transfer-progress');
-  if(overlay) overlay.hidden=true;
+  if(overlay){
+    overlay.hidden=true;
+    overlay.querySelector('.magicwrite-transfer-spinner')?.classList.remove('is-success');
+  }
   document.body.classList.remove('magicwrite-transfer-open');
 }
 
@@ -296,6 +315,8 @@ async function resumeApprovedMagicWriteTransfer(targetUser=fbAuth?.currentUser){
     });
     if(!result?.migrated) throw new Error('Die Übertragung wurde vom Kontodienst nicht bestätigt.');
     saveMagicWriteTransferState({...state,stage:'completed'});
+    await showMagicWriteTransferSuccess();
+    closeSettings();
     await legacyAuth.signOut();
     localStorage.removeItem(MAGICWRITE_TRANSFER_STORAGE_KEY);
     try{ await updateCloudMagicWriteTransferIntent(targetUser,false); }

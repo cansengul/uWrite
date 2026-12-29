@@ -2183,6 +2183,7 @@ html.pwa-standalone #app-header::after { display: none !important; }
   margin-bottom: 6px;
   border-radius: 50%;
   background: rgba(255,255,255,.07);
+  transition: border-radius .65s cubic-bezier(.22,1,.36,1),background .65s ease,transform .65s cubic-bezier(.22,1,.36,1);
 }
 .magicwrite-transfer-spinner::before {
   position: absolute;
@@ -2193,8 +2194,60 @@ html.pwa-standalone #app-header::after { display: none !important; }
   -webkit-mask: radial-gradient(farthest-side,transparent calc(100% - 4px),#000 calc(100% - 3px));
   mask: radial-gradient(farthest-side,transparent calc(100% - 4px),#000 calc(100% - 3px));
   animation: magicwrite-transfer-spin 1.1s linear infinite;
+  transition: inset .65s cubic-bezier(.22,1,.36,1),border-radius .65s cubic-bezier(.22,1,.36,1),background .65s ease,-webkit-mask .65s ease,mask .65s ease,opacity .35s ease,transform .65s cubic-bezier(.22,1,.36,1);
 }
-.magicwrite-transfer-spinner img { width: 64px; height: 64px; object-fit: contain; }
+.magicwrite-transfer-spinner img {
+  width: 64px;
+  height: 64px;
+  object-fit: contain;
+  transition: opacity .28s ease,transform .65s cubic-bezier(.22,1,.36,1),filter .65s ease;
+}
+.magicwrite-transfer-check {
+  position: absolute;
+  width: 64px;
+  height: 64px;
+  overflow: visible;
+  opacity: 0;
+  transform: scale(.72);
+  transition: opacity .28s ease .34s,transform .65s cubic-bezier(.22,1,.36,1) .34s;
+}
+.magicwrite-transfer-check path {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 48;
+  stroke-dashoffset: 48;
+  transition: stroke-dashoffset .65s cubic-bezier(.22,1,.36,1) .42s;
+}
+.magicwrite-transfer-spinner.is-success {
+  border-radius: 28px;
+  background: #38b976;
+  transform: scale(.92);
+}
+.magicwrite-transfer-spinner.is-success::before {
+  inset: 0;
+  border-radius: 28px;
+  background: #38b976;
+  -webkit-mask: none;
+  mask: none;
+  animation: none;
+  opacity: 1;
+  transform: scale(1);
+}
+.magicwrite-transfer-spinner.is-success img {
+  opacity: 0;
+  transform: scale(.72);
+  filter: blur(2px);
+}
+.magicwrite-transfer-spinner.is-success .magicwrite-transfer-check {
+  opacity: 1;
+  transform: scale(1);
+}
+.magicwrite-transfer-spinner.is-success .magicwrite-transfer-check path {
+  stroke-dashoffset: 0;
+}
 .magicwrite-transfer-progress-card h1 {
   margin: 0;
   font-size: clamp(21px,5vw,28px);
@@ -2216,6 +2269,14 @@ html.pwa-standalone #app-header::after { display: none !important; }
 @keyframes magicwrite-transfer-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion:reduce) {
   .magicwrite-transfer-spinner::before { animation-duration: 3s; }
+  .magicwrite-transfer-spinner,
+  .magicwrite-transfer-spinner::before,
+  .magicwrite-transfer-spinner img,
+  .magicwrite-transfer-check,
+  .magicwrite-transfer-check path {
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+  }
 }
 
 /* Liquid-glass settings, composer and sidebar control */
