@@ -782,6 +782,7 @@ function welcomeSignIn(){
   if(exTot) exTot.textContent=CHARS.length;
 
   // ── Firebase init (after local data loaded) ──
+  window.hideMagicWriteTransferProgress?.();
   initFirebase();
 })();
 

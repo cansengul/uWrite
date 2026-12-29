@@ -4,6 +4,7 @@ User-visible changes to uWrite.
 
 ## [Unreleased]
 
+- Prevent the completed MagicWrite transfer overlay from returning after a reload.
 
 ## [1.6.3] - 2026-12-27
 

@@ -3,25 +3,25 @@
 import { normalizeEmailName } from './email-utils.js';
 
 const AUTH_PROFILE_CACHE_KEY = 'mw-auth-profile';
+const MAGICWRITE_TRANSFER_STORAGE_KEY = 'uwrite-magicwrite-transfer';
+const MAGICWRITE_TRANSFER_INTENT_STORAGE_KEY = 'uwrite-magicwrite-transfer-intent';
 let authStateResolved = false;
 let deviceIsOnline = navigator.onLine;
 const syncBadgeElement = document.getElementById('sync-badge');
 const LEGACY_FIREBASE_APP_NAME = 'magicwrite-legacy';
+let magicWriteTransferInProgress = false;
+let pendingMagicWriteTransferSetup = false;
+let magicWriteTransferIntentOpenedUid = '';
 
 function getLegacyFirebaseApp(){
   const existing=firebase.apps.find(app=>app.name===LEGACY_FIREBASE_APP_NAME);
   return existing||firebase.initializeApp(LEGACY_FIREBASE_CONFIG,LEGACY_FIREBASE_APP_NAME);
 }
 
-function isMissingLegacyCredential(error){
-  return [
-    'auth/invalid-credential',
-    'auth/user-not-found',
-    'auth/wrong-password',
-    'auth/account-exists-with-different-credential',
-    'auth/operation-not-allowed',
-    'auth/admin-restricted-operation'
-  ].includes(error?.code);
+function setVerificationEmailLanguage(){
+  if(!fbAuth) return;
+  const language = window.getAppLanguage?.() || document.documentElement.lang;
+  fbAuth.languageCode = language === 'en' ? 'en' : 'de';
 }
 
 function showMigrationReward(reward){
@@ -93,14 +93,59 @@ document.getElementById('migration-reward-close')?.addEventListener('click',()=>
   document.getElementById('migration-reward-dialog')?.close();
 });
 
-async function completeMagicWriteMigration(targetUser,legacyApp,legacyUser){
-  const legacyAuth=legacyApp.auth();
+function readMagicWriteTransferState(){
   try{
-    if(!legacyUser.emailVerified) return {legacyEmailUnverified:true};
-    const [legacyIdToken,legacyProfileSnap]=await Promise.all([
-      legacyUser.getIdToken(true),
-      legacyApp.database().ref(`users/${legacyUser.uid}`).once('value')
-    ]);
+    const raw=localStorage.getItem(MAGICWRITE_TRANSFER_STORAGE_KEY);
+    if(!raw) return null;
+    const state=JSON.parse(raw);
+    if(!state||typeof state!=='object'||
+       !/^[A-Za-z0-9_-]{16,80}$/.test(String(state.requestId||''))||
+       !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(state.sourceEmail||''))||
+       !/^[A-Za-z0-9_-]{1,128}$/.test(String(state.targetUid||''))||
+       !['sending','code-sent','email-sent','approved','completed','failed'].includes(state.stage)) return null;
+    return state;
+  }catch(error){
+    console.error('MagicWrite: Der gespeicherte Übertragungsstatus konnte nicht gelesen werden.',error);
+    return null;
+  }
+}
+
+function saveMagicWriteTransferState(state){
+  try{
+    localStorage.setItem(MAGICWRITE_TRANSFER_STORAGE_KEY,JSON.stringify(state));
+  }catch(error){
+    console.error('MagicWrite: Der Übertragungsstatus konnte nicht gespeichert werden.',error);
+    throw new Error('Der Übertragungsstatus konnte auf diesem Gerät nicht gespeichert werden.');
+  }
+  updateMagicWriteTransferSection();
+}
+
+function showMagicWriteTransferProgress(){
+  const overlay=document.getElementById('magicwrite-transfer-progress');
+  if(!overlay) throw new Error('Der Übertragungsfortschritt ist nicht verfügbar.');
+  const description=document.getElementById('magicwrite-transfer-progress-description');
+  if(description){
+    description.textContent=transferText('Deine Daten werden in dein uWrite-Konto übernommen.');
+  }
+  overlay.hidden=false;
+  document.body.classList.add('magicwrite-transfer-open');
+}
+
+function hideMagicWriteTransferProgress(){
+  const overlay=document.getElementById('magicwrite-transfer-progress');
+  if(overlay) overlay.hidden=true;
+  document.body.classList.remove('magicwrite-transfer-open');
+}
+
+hideMagicWriteTransferProgress();
+
+async function completeMagicWriteMigration(targetUser,legacyApp,legacyUser,transferRequestId,{keepLegacyOnFailure=false,signOutOnSuccess=true}={}){
+  const legacyAuth=legacyApp.auth();
+  let completed=false;
+  try{
+    if(!legacyUser.emailVerified) throw new Error('Bestätige zuerst den Code aus deiner MagicWrite-E-Mail.');
+    const legacyIdToken=await legacyUser.getIdToken(true);
+    const legacyProfileSnap=await legacyApp.database().ref(`users/${legacyUser.uid}`).once('value');
     const targetIdToken=await targetUser.getIdToken(true);
     const endpoint=(window.UMATE_WORKER_URL||'https://umate-api.canmatteo.workers.dev/').replace(/\/+$/,'');
     const response=await fetch(`${endpoint}/auth/migrate-magicwrite`,{
@@ -109,92 +154,207 @@ async function completeMagicWriteMigration(targetUser,legacyApp,legacyUser){
         'Content-Type':'application/json',
         Authorization:`Bearer ${targetIdToken}`
       },
-      body:JSON.stringify({legacyIdToken})
+      body:JSON.stringify({legacyIdToken,transferRequestId})
     });
     let result;
     try{ result=await response.json(); }
     catch{ throw new Error('Der Migrationsdienst hat eine ungültige Antwort geliefert.'); }
     if(!response.ok) throw new Error(result.error||'Die MagicWrite-Übernahme ist fehlgeschlagen.');
 
-    await targetUser.reload();
-    const refreshedUser=fbAuth.currentUser;
-    if(!refreshedUser?.emailVerified) throw new Error('Die bestätigte E-Mail konnte in uWrite nicht aktiviert werden.');
-    await refreshedUser.getIdToken(true);
-    fbUser=refreshedUser;
     await loadFromFirebase();
+    if(result.legacyProfile && typeof result.legacyProfile==='object'){
+      await importLegacyProfile(result.legacyProfile);
+    }else if(legacyProfileSnap.exists()){
+      await importLegacyProfile(legacyProfileSnap.val());
+    }
     showMigrationReward(result.reward);
     window.refreshPlanAccountUI?.().catch(error=>{
       console.warn('uMate Plus: Der Kontostatus konnte nicht sofort aktualisiert werden.',error);
     });
-    if(legacyProfileSnap.exists()){
-      await importLegacyProfile(legacyProfileSnap.val());
-    }
+    completed=true;
     return result;
   }finally{
-    if(legacyAuth.currentUser?.uid===legacyUser.uid){
+    if(((completed&&signOutOnSuccess)||(!completed&&!keepLegacyOnFailure))&&legacyAuth.currentUser?.uid===legacyUser.uid){
       try{ await legacyAuth.signOut(); }
       catch(error){ console.warn('MagicWrite: Die temporäre Anmeldung konnte nicht beendet werden.',error); }
     }
   }
 }
 
-async function tryMigrateMagicWriteUser(targetUser,{password,googleCredential}={}){
-  const email=String(targetUser?.email||'').trim().toLowerCase();
-  if(!email) return null;
-  const legacyApp=getLegacyFirebaseApp();
-  const legacyAuth=legacyApp.auth();
+function getMagicWriteTransferIntentPending(){
   try{
-    let credential;
-    if(typeof password==='string'){
-      credential=await legacyAuth.signInWithEmailAndPassword(email,password);
-    }else if(googleCredential){
-      // Email-enumeration protection hides provider methods; MagicWrite registration is disabled.
-      credential=await legacyAuth.signInWithCredential(googleCredential);
-    }else{
-      return null;
-    }
-    return await completeMagicWriteMigration(targetUser,legacyApp,credential.user);
+    return localStorage.getItem(MAGICWRITE_TRANSFER_INTENT_STORAGE_KEY)==='1';
   }catch(error){
-    if(isMissingLegacyCredential(error)) return null;
-    throw error;
+    console.error('MagicWrite: Der vorgemerkte Übertragungswunsch konnte nicht gelesen werden.',error);
+    throw new Error('Der Übertragungswunsch konnte auf diesem Gerät nicht gelesen werden.');
   }
 }
 
-async function createUWriteAccountFromMagicWrite(email,password){
+function saveLocalMagicWriteTransferIntent(){
+  try{
+    localStorage.setItem(MAGICWRITE_TRANSFER_INTENT_STORAGE_KEY,'1');
+  }catch(error){
+    console.error('MagicWrite: Der Übertragungswunsch konnte nicht lokal vorgemerkt werden.',error);
+    throw new Error('Der Übertragungswunsch konnte auf diesem Gerät nicht gespeichert werden.');
+  }
+}
+
+async function updateCloudMagicWriteTransferIntent(user,pending){
+  const endpoint=(window.UMATE_WORKER_URL||'https://umate-api.canmatteo.workers.dev/').replace(/\/+$/,'');
+  const response=await fetch(`${endpoint}/account/magicwrite-transfer-intent`,{
+    method:'POST',
+    headers:{
+      'Content-Type':'application/json',
+      Authorization:`Bearer ${await user.getIdToken(true)}`
+    },
+    body:JSON.stringify({pending})
+  });
+  let result;
+  try{ result=await response.json(); }
+  catch{ throw new Error('Der Kontodienst hat eine ungültige Antwort geliefert.'); }
+  if(!response.ok||result?.pending!==pending){
+    throw new Error(result?.error||'Der Übertragungswunsch konnte nicht gespeichert werden.');
+  }
+}
+
+async function resumeMagicWriteTransferIntent(user=fbAuth?.currentUser){
+  if(!user||!user.emailVerified) return;
+  let localPending=false;
+  try{
+    localPending=getMagicWriteTransferIntentPending();
+    if(!deviceIsOnline){
+      if(localPending&&magicWriteTransferIntentOpenedUid!==user.uid){
+        magicWriteTransferIntentOpenedUid=user.uid;
+        openMagicWriteMigration();
+      }
+      return;
+    }
+    if(localPending){
+      await updateCloudMagicWriteTransferIntent(user,true);
+      localStorage.removeItem(MAGICWRITE_TRANSFER_INTENT_STORAGE_KEY);
+      localPending=false;
+      if(magicWriteTransferIntentOpenedUid!==user.uid){
+        magicWriteTransferIntentOpenedUid=user.uid;
+        openMagicWriteMigration();
+      }
+      return;
+    }
+    const endpoint=(window.UMATE_WORKER_URL||'https://umate-api.canmatteo.workers.dev/').replace(/\/+$/,'');
+    const response=await fetch(`${endpoint}/account/magicwrite-transfer-intent`,{
+      headers:{Authorization:`Bearer ${await user.getIdToken()}`},
+      cache:'no-store'
+    });
+    let result;
+    try{ result=await response.json(); }
+    catch{ throw new Error('Der Kontodienst hat eine ungültige Antwort geliefert.'); }
+    if(!response.ok||typeof result?.pending!=='boolean'){
+      throw new Error(result?.error||'Der gespeicherte Übertragungswunsch konnte nicht geladen werden.');
+    }
+    if(result.pending&&magicWriteTransferIntentOpenedUid!==user.uid){
+      magicWriteTransferIntentOpenedUid=user.uid;
+      openMagicWriteMigration();
+    }else if(!result.pending&&magicWriteTransferIntentOpenedUid===user.uid){
+      magicWriteTransferIntentOpenedUid='';
+    }
+  }catch(error){
+    console.error('MagicWrite: Der vorgemerkte Übertragungswunsch konnte nicht synchronisiert werden.',error);
+    showToast(error?.message||'Der vorgemerkte Übertragungswunsch konnte nicht synchronisiert werden.');
+    if(localPending&&magicWriteTransferIntentOpenedUid!==user.uid){
+      magicWriteTransferIntentOpenedUid=user.uid;
+      openMagicWriteMigration();
+    }
+  }
+}
+
+async function resumeApprovedMagicWriteTransfer(targetUser=fbAuth?.currentUser){
+  const state=readMagicWriteTransferState();
+  if(state?.stage==='completed'){
+    hideMagicWriteTransferProgress();
+    const legacyUser=getLegacyFirebaseApp().auth().currentUser;
+    if(legacyUser){
+      try{ await getLegacyFirebaseApp().auth().signOut(); }
+      catch(error){ console.error('MagicWrite: Die abgeschlossene Übertragung konnte nicht bereinigt werden.',error); }
+    }
+    localStorage.removeItem(MAGICWRITE_TRANSFER_STORAGE_KEY);
+    updateMagicWriteTransferSection();
+    return;
+  }
+  if(!state||state.stage!=='approved'||!deviceIsOnline||magicWriteTransferInProgress||
+     !targetUser||targetUser.uid!==state.targetUid) return;
   const legacyApp=getLegacyFirebaseApp();
   const legacyAuth=legacyApp.auth();
-  let legacyUser;
+  const legacyUser=legacyAuth.currentUser;
+  if(!legacyUser||!legacyUser.emailVerified||
+     String(legacyUser.email||'').trim().toLowerCase()!==state.sourceEmail.toLowerCase()) return;
+
+  magicWriteTransferInProgress=true;
   try{
-    legacyUser=(await legacyAuth.signInWithEmailAndPassword(email,password)).user;
+    showMagicWriteTransferProgress();
+    const result=await completeMagicWriteMigration(targetUser,legacyApp,legacyUser,state.requestId,{
+      keepLegacyOnFailure:true,
+      signOutOnSuccess:false
+    });
+    if(!result?.migrated) throw new Error('Die Übertragung wurde vom Kontodienst nicht bestätigt.');
+    saveMagicWriteTransferState({...state,stage:'completed'});
+    await legacyAuth.signOut();
+    localStorage.removeItem(MAGICWRITE_TRANSFER_STORAGE_KEY);
+    try{ await updateCloudMagicWriteTransferIntent(targetUser,false); }
+    catch(error){
+      console.error('MagicWrite: Der abgeschlossene Übertragungswunsch konnte nicht in der Cloud entfernt werden.',error);
+      showToast(error?.message||'Die Übertragung wurde abgeschlossen, aber der Vormerkstatus konnte nicht aktualisiert werden.');
+    }
+    localStorage.removeItem(MAGICWRITE_TRANSFER_INTENT_STORAGE_KEY);
+    magicWriteTransferIntentOpenedUid='';
+    updateMagicWriteTransferSection();
+    showToast(window.translateAppText?.('Deine MagicWrite-Daten wurden zu uWrite übertragen.')||'Deine MagicWrite-Daten wurden zu uWrite übertragen.');
   }catch(error){
-    if(isMissingLegacyCredential(error)) return null;
-    throw error;
-  }
-  try{
-    if(!legacyUser.emailVerified) return null;
-    let targetCredential;
-    let created=false;
-    try{
-      targetCredential=await fbAuth.createUserWithEmailAndPassword(email,password);
-      created=true;
-    }catch(error){
-      if(error?.code!=='auth/email-already-in-use') throw error;
-      targetCredential=await fbAuth.signInWithEmailAndPassword(email,password);
-    }
-    let migration=null;
-    let migrationError=null;
-    try{
-      migration=await completeMagicWriteMigration(targetCredential.user,legacyApp,legacyUser);
-    }catch(error){
-      migrationError=error;
-    }
-    return {credential:targetCredential,migration,migrationError,created};
+    console.error('MagicWrite-Übertragung fehlgeschlagen.',error);
+    showToast(error?.message||'Die MagicWrite-Übertragung konnte nicht abgeschlossen werden.');
   }finally{
-    if(legacyAuth.currentUser?.uid===legacyUser.uid){
-      try{ await legacyAuth.signOut(); }
-      catch(error){ console.warn('MagicWrite: Die temporäre Anmeldung konnte nicht beendet werden.',error); }
-    }
+    hideMagicWriteTransferProgress();
+    magicWriteTransferInProgress=false;
   }
+}
+
+async function resumeMagicWriteEmailLink(){
+  const params=new URLSearchParams(window.location.search);
+  const transferState=readMagicWriteTransferState();
+  const hasTransferLink=params.has('magicwriteTransfer')&&params.has('transferEmail')&&params.has('transferTarget');
+  if(!hasTransferLink&&!['approved','completed'].includes(transferState?.stage)) return;
+  const legacyAuth=getLegacyFirebaseApp().auth();
+  if(legacyAuth.isSignInWithEmailLink(window.location.href)){
+    const requestId=String(params.get('magicwriteTransfer')||'');
+    const sourceEmail=String(params.get('transferEmail')||'').trim().toLowerCase();
+    const targetUid=String(params.get('transferTarget')||'');
+    if(!/^[A-Za-z0-9_-]{16,80}$/.test(requestId)||
+       !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(sourceEmail)||
+       !/^[A-Za-z0-9_-]{1,128}$/.test(targetUid)){
+      throw new Error('Der Bestätigungslink enthält keine gültige Übertragungsanfrage.');
+    }
+    const previous=readMagicWriteTransferState();
+    const state={
+      requestId,
+      sourceEmail,
+      targetUid,
+      stage:'email-sent',
+      createdAt:previous?.requestId===requestId?previous.createdAt:Date.now()
+    };
+    saveMagicWriteTransferState(state);
+    const credential=await legacyAuth.signInWithEmailLink(sourceEmail,window.location.href);
+    const signedInEmail=String(credential.user.email||'').trim().toLowerCase();
+    if(signedInEmail!==sourceEmail) throw new Error('Die bestätigte E-Mail-Adresse stimmt nicht mit der Übertragungsanfrage überein.');
+    saveMagicWriteTransferState({...state,stage:'approved'});
+    window.history.replaceState({},document.title,`${window.location.pathname}${window.location.hash}`);
+    if(fbAuth?.currentUser?.uid===targetUid){
+      await resumeApprovedMagicWriteTransfer(fbAuth.currentUser);
+    }else if(authStateResolved){
+      const message='E-Mail bestätigt. Melde dich jetzt mit dem gewünschten uWrite-Konto an, um die Übertragung fortzusetzen.';
+      showToast(window.translateAppText?.(message)||message);
+      openLoginModal();
+    }
+    return;
+  }
+  await resumeApprovedMagicWriteTransfer(fbAuth?.currentUser);
 }
 
 function formatAccountName(displayName){
@@ -333,12 +493,27 @@ function initFirebase(){
         // overwrite pending local changes before the merge modal can appear.
         await loadFromFirebase();
         subscribeToFirebase();
+        await resumeApprovedMagicWriteTransfer(fbAuth.currentUser);
+        await resumeMagicWriteTransferIntent(fbAuth.currentUser);
+        const transferState=readMagicWriteTransferState();
+        if(transferState?.stage==='approved'&&transferState.targetUid&&transferState.targetUid!==fbAuth.currentUser?.uid){
+          showToast('Die MagicWrite-E-Mail ist bestätigt, aber für ein anderes uWrite-Konto. Melde dich mit diesem Konto an, um fortzufahren.');
+        }
       } else {
         stopEmailVerificationPolling();
         unsubscribeFromFirebase();
         closeVerifyRequiredModal();
         setSyncStatus('idle');
+        const transferState=readMagicWriteTransferState();
+        if(transferState?.stage==='approved'&&transferState.targetUid&&authStateResolved){
+          showToast('Die MagicWrite-E-Mail ist bestätigt. Melde dich mit dem gewünschten uWrite-Konto an, um fortzufahren.');
+          openLoginModal();
+        }
       }
+    });
+    resumeMagicWriteEmailLink().catch(error=>{
+      console.error('MagicWrite: Der Bestätigungslink konnte nicht verarbeitet werden.',error);
+      showToast(error?.message||'Der MagicWrite-Bestätigungslink konnte nicht verarbeitet werden.');
     });
 
     // Online / offline detection
@@ -462,6 +637,7 @@ function updateAccountSection(){
   const loggedOut = document.getElementById('account-section-logged-out');
   if(!loggedIn || !loggedOut) return;
   window.refreshUMateQuota?.();
+  updateMagicWriteTransferSection();
 
   if(fbUser){
     loggedIn.style.display  = 'flex';
@@ -572,15 +748,8 @@ async function signInWithGoogle(){
   if(!fbReady){ showToast('Firebase nicht konfiguriert – lies die Einrichtungsanleitung'); return; }
   try{
     const provider = new firebase.auth.GoogleAuthProvider();
-    const credential=await fbAuth.signInWithPopup(provider);
-    const googleCredential=firebase.auth.GoogleAuthProvider.credentialFromResult(credential);
-    try{
-      await tryMigrateMagicWriteUser(credential.user,{googleCredential});
-    }catch(error){
-      console.error('MagicWrite-Übernahme fehlgeschlagen:',error);
-      showToast('Anmeldung erfolgreich. Die MagicWrite-Übernahme konnte gerade nicht abgeschlossen werden.');
-    }
-    closeLoginModal();
+    await fbAuth.signInWithPopup(provider);
+    finishUWriteAuthentication();
   }catch(err){
     if(err.code === 'auth/popup-closed-by-user' || err.code === 'auth/cancelled-popup-request') return;
     const popupErrors = {
@@ -690,9 +859,13 @@ async function confirmSignOut(){
 }
 
 // ── LOGIN MODAL NAVIGATION ─────────────────────────────────
-const LM_SCREENS = ['pick','login','register','reset','verify'];
+const LM_SCREENS = ['pick','login','register','transfer','reset','verify'];
 
 function loginScreen(name){
+  document.querySelector('#login-modal .login-card')?.classList.toggle(
+    'migration-mode',
+    name==='transfer'||(pendingMagicWriteTransferSetup&&['login','register'].includes(name))
+  );
   LM_SCREENS.forEach(s => {
     const el = document.getElementById('lms-' + s);
     if(el) el.style.display = s === name ? 'flex' : 'none';
@@ -710,7 +883,42 @@ function openLoginModal(){
   document.getElementById('login-modal').classList.add('open');
   loginScreen('pick');
 }
+function openMagicWriteMigration(){
+  if(!deviceIsOnline) return;
+  if(fbAuth?.currentUser){
+    window.openSettings?.();
+    window.showSettingsPage?.('transfer');
+    return;
+  }
+  startMagicWriteTransferAuth('transfer');
+}
+function startMagicWriteTransferAuth(screen){
+  if(!['login','register','transfer'].includes(screen)) throw new Error('Ungültiger uWrite-Anmeldeschritt.');
+  try{
+    saveLocalMagicWriteTransferIntent();
+  }catch(error){
+    showToast(error.message);
+    return;
+  }
+  pendingMagicWriteTransferSetup=true;
+  magicWriteTransferIntentOpenedUid='';
+  closeSettings();
+  document.getElementById('login-modal').classList.add('open');
+  loginScreen(screen);
+}
+function finishUWriteAuthentication(){
+  const continueTransfer=pendingMagicWriteTransferSetup;
+  pendingMagicWriteTransferSetup=false;
+  const shouldOpenTransfer=continueTransfer&&fbAuth?.currentUser&&
+    magicWriteTransferIntentOpenedUid!==fbAuth.currentUser.uid;
+  if(shouldOpenTransfer){
+    magicWriteTransferIntentOpenedUid=fbAuth.currentUser.uid;
+  }
+  closeLoginModal();
+  if(shouldOpenTransfer) setTimeout(openMagicWriteMigration,0);
+}
 function closeLoginModal(){
+  pendingMagicWriteTransferSetup=false;
   document.getElementById('login-modal').classList.remove('open');
   if(window._installPromptPending) setTimeout(()=>window.showInstallNudge?.(), 360);
 }
@@ -738,7 +946,7 @@ function firebaseErrorMsg(code){
 function lmShowError(prefix, msg){
   const el = document.getElementById(prefix + '-err');
   if(!el) return;
-  el.textContent = msg;
+  el.textContent = window.translateAppText?.(msg)||msg;
   el.classList.toggle('show', !!msg);
   // Mark inputs with error class
   const inputs = el.closest('.lm-input-group')?.querySelectorAll('.lm-input');
@@ -788,45 +996,34 @@ async function signInWithEmail(){
   lmClearError('li');
   lmSetLoading('li-btn', true);
   try{
-    let cred;
-    let migration=null;
-    let createdFromMagicWrite=false;
-    try{
-      cred=await fbAuth.signInWithEmailAndPassword(email,pw);
-    }catch(signInError){
-      if(!['auth/user-not-found','auth/invalid-credential'].includes(signInError?.code)) throw signInError;
-      const migrated=await createUWriteAccountFromMagicWrite(email,pw);
-      if(!migrated) throw signInError;
-      cred=migrated.credential;
-      migration=migrated.migration;
-      createdFromMagicWrite=migrated.created;
-      if(migrated.migrationError){
-        console.error('MagicWrite-Übernahme fehlgeschlagen:',migrated.migrationError);
-        showToast('Konto erstellt. Die MagicWrite-Übernahme konnte gerade nicht abgeschlossen werden.');
-      }
-    }
-    if(!migration){
-      try{
-        migration=await tryMigrateMagicWriteUser(cred.user,{password:pw});
-      }catch(error){
-        console.error('MagicWrite-Übernahme fehlgeschlagen:',error);
-        showToast('Anmeldung erfolgreich. Die MagicWrite-Übernahme konnte gerade nicht abgeschlossen werden.');
-      }
-    }
+    const cred=await fbAuth.signInWithEmailAndPassword(email,pw);
     // Check email verification
-    if(!cred.user.emailVerified&&!migration?.emailVerified){
-      if(createdFromMagicWrite) await cred.user.sendEmailVerification();
+    if(!cred.user.emailVerified){
       document.getElementById('verify-email-addr').textContent = cred.user.email;
       loginScreen('verify');
       lmSetLoading('li-btn', false);
       return;
     }
-    closeLoginModal();
+    finishUWriteAuthentication();
   }catch(err){
-    lmShowError('li', firebaseErrorMsg(err.code));
+    if(['auth/invalid-credential','auth/user-not-found','auth/wrong-password'].includes(err.code)){
+      openMagicWriteTransferPrompt();
+    }else{
+      lmShowError('li', firebaseErrorMsg(err.code));
+    }
   }finally{
     lmSetLoading('li-btn', false);
   }
+}
+
+function openMagicWriteTransferPrompt(){
+  const prompt=document.getElementById('magicwrite-transfer-prompt');
+  if(prompt&&!prompt.open) prompt.showModal();
+}
+
+function continueToMagicWriteTransfer(){
+  document.getElementById('magicwrite-transfer-prompt')?.close();
+  startMagicWriteTransferAuth('transfer');
 }
 
 // ── EMAIL REGISTER ─────────────────────────────────────────
@@ -843,25 +1040,324 @@ async function registerWithEmail(){
   lmSetLoading('re-btn', true);
   try{
     const cred = await fbAuth.createUserWithEmailAndPassword(email, pw);
-    let migration=null;
-    try{
-      migration=await tryMigrateMagicWriteUser(cred.user,{password:pw});
-    }catch(error){
-      console.error('MagicWrite-Übernahme fehlgeschlagen:',error);
-      showToast('Konto erstellt. Die MagicWrite-Übernahme konnte gerade nicht abgeschlossen werden.');
-    }
-    if(migration?.emailVerified){
-      closeLoginModal();
-    }else{
-      await cred.user.sendEmailVerification();
-      document.getElementById('verify-email-addr').textContent = cred.user.email;
-      loginScreen('verify');
-    }
+    setVerificationEmailLanguage();
+    await cred.user.sendEmailVerification();
+    document.getElementById('verify-email-addr').textContent = cred.user.email;
+    loginScreen('verify');
   }catch(err){
     lmShowError('re', firebaseErrorMsg(err.code));
   }finally{
     lmSetLoading('re-btn', false);
   }
+}
+
+function transferText(message){
+  return window.translateAppText?.(message)||message;
+}
+
+function magicWriteTransferErrorText(message){
+  const text=String(message||'').trim();
+  if(!text||/^(?:Firebase konnte den Bestätigungscode nicht vorbereiten|(?:die )?Bestätigungs[ -]?E[ -]?Mail konnte nicht gesendet werden|der Bestätigungscode konnte nicht gesendet werden)(?:[.! ]|$)/i.test(text)){
+    return transferText('Wir konnten den Übertragungscode nicht senden. Bitte prüfe, ob die E-Mail-Adresse zu deinem MagicWrite-Konto gehört. Wenn sie stimmt, versuche es später erneut.');
+  }
+  return transferText(text);
+}
+
+function createMagicWriteTransferRequestId(){
+  const cryptoApi=globalThis.crypto;
+  if(typeof cryptoApi?.randomUUID==='function') return cryptoApi.randomUUID().replace(/-/g,'');
+  if(typeof cryptoApi?.getRandomValues!=='function'){
+    throw new Error('Dieser Browser unterstützt keine sichere Übertragungsanfrage.');
+  }
+  const bytes=cryptoApi.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes,byte=>byte.toString(16).padStart(2,'0')).join('');
+}
+
+function getMagicWriteTransferUi(){
+  return {
+    email:document.getElementById('magicwrite-transfer-email'),
+    emailChange:document.getElementById('magicwrite-transfer-email-change'),
+    send:document.getElementById('magicwrite-transfer-send'),
+    status:document.getElementById('magicwrite-transfer-status'),
+    code:document.getElementById('magicwrite-transfer-settings-code'),
+    digits:[...document.querySelectorAll('.magicwrite-transfer-settings-digit')],
+    verify:document.getElementById('magicwrite-transfer-settings-verify')
+  };
+}
+
+function updateMagicWriteTransferSection(){
+  const loggedIn=document.getElementById('magicwrite-transfer-logged-in');
+  const loggedOut=document.getElementById('magicwrite-transfer-logged-out');
+  if(!loggedIn||!loggedOut) return;
+  const user=fbAuth?.currentUser;
+  loggedIn.hidden=!user;
+  loggedOut.hidden=Boolean(user);
+  if(!user) return;
+
+  const ui=getMagicWriteTransferUi();
+  const state=readMagicWriteTransferState();
+  const matchingState=state?.targetUid===user.uid?state:null;
+  if(ui.email){
+    const targetChanged=ui.email.dataset.targetUid!==user.uid;
+    if(targetChanged||document.activeElement!==ui.email){
+      if(targetChanged||matchingState||!ui.email.value){
+        ui.email.value=matchingState?.sourceEmail||String(user.email||'');
+      }
+      if(targetChanged){
+        ui.email.dataset.targetUid=user.uid;
+        ui.email.readOnly=true;
+        if(ui.emailChange) ui.emailChange.hidden=false;
+      }
+    }
+  }
+  if(!ui.status||!ui.send) return;
+  const showCode=Boolean(matchingState&&['code-sent','email-sent'].includes(matchingState.stage));
+  if(ui.code) ui.code.hidden=!showCode;
+  if(ui.digits.length&&!showCode) ui.digits.forEach(input=>{ input.value=''; });
+
+  if(state?.targetUid&&state.targetUid!==user.uid){
+    ui.status.textContent=transferText('Eine ausstehende Bestätigung gehört zu einem anderen uWrite-Konto. Melde dich mit diesem Konto an, um fortzufahren.');
+    ui.send.textContent=transferText('Code erneut senden');
+    ui.send.onclick=()=>sendMagicWriteTransferEmail();
+  }else if(matchingState?.stage==='approved'){
+    ui.status.textContent=transferText('Deine E-Mail ist bestätigt. Die Übertragung wird fortgesetzt, sobald dieses uWrite-Konto aktiv ist.');
+    ui.send.textContent=transferText('Übertragung fortsetzen');
+    ui.send.onclick=resumeMagicWriteTransferNow;
+  }else if(matchingState?.stage==='failed'){
+    const errorMessage=String(matchingState.errorMessage||'Der Bestätigungscode konnte nicht gesendet werden. Bitte versuche es erneut.');
+    ui.status.textContent=magicWriteTransferErrorText(errorMessage);
+    ui.send.textContent=transferText('Code erneut senden');
+    ui.send.onclick=()=>sendMagicWriteTransferEmail();
+  }else if(matchingState){
+    ui.status.textContent=transferText('Falls diese Adresse zu einem MagicWrite-Konto gehört, wurde ein Bestätigungscode gesendet.');
+    ui.send.textContent=transferText('Code erneut senden');
+    ui.send.onclick=()=>sendMagicWriteTransferEmail();
+  }else{
+    ui.status.textContent='';
+    ui.send.textContent=transferText('Code senden');
+    ui.send.onclick=()=>sendMagicWriteTransferEmail();
+  }
+}
+
+function editMagicWriteTransferEmail(){
+  const ui=getMagicWriteTransferUi();
+  if(!ui.email) return;
+  ui.email.readOnly=false;
+  if(ui.emailChange) ui.emailChange.hidden=true;
+  ui.email.focus();
+  ui.email.select();
+}
+
+function sendMagicWriteTransferEmailToUWriteAddress(){
+  const targetUser=fbAuth?.currentUser;
+  const ui=getMagicWriteTransferUi();
+  const email=String(targetUser?.email||'').trim();
+  if(!email){
+    if(ui.status) ui.status.textContent=transferText('Die uWrite-E-Mail-Adresse ist nicht verfügbar.');
+    return;
+  }
+  if(ui.email) ui.email.value=email;
+  return sendMagicWriteTransferEmail();
+}
+
+async function sendMagicWriteTransferEmail(){
+  if(!deviceIsOnline) return;
+  const targetUser=fbAuth?.currentUser;
+  if(!targetUser){
+    showToast('Melde dich zuerst bei uWrite an.');
+    openLoginModal();
+    return;
+  }
+  if(targetUser&&!targetUser.emailVerified){
+    showToast('Bestätige zuerst deine uWrite-E-Mail-Adresse.');
+    return;
+  }
+  const ui=getMagicWriteTransferUi();
+  const email=String(ui.email?.value||'').trim().toLowerCase();
+  if(!/^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(email)||
+     email.split('@')[0].includes('+')){
+    if(ui.status) ui.status.textContent=transferText('Gib eine gültige MagicWrite-E-Mail-Adresse ein.');
+    ui.email?.focus();
+    return;
+  }
+  if(!fbReady){ showToast('Firebase ist nicht konfiguriert.'); return; }
+  let requestId;
+  try{
+    requestId=createMagicWriteTransferRequestId();
+  }catch(error){
+    console.error('MagicWrite: Eine sichere Übertragungsanfrage konnte nicht erstellt werden.',error);
+    if(ui.status) ui.status.textContent=transferText(error.message);
+    return;
+  }
+  const state={
+    requestId,
+    sourceEmail:email,
+    targetUid:targetUser.uid,
+    stage:'sending',
+    createdAt:Date.now()
+  };
+  try{
+    saveMagicWriteTransferState(state);
+  }catch(error){
+    showToast(error.message);
+    return;
+  }
+  const button=ui.send;
+  if(button) button.disabled=true;
+  if(ui.code) ui.code.hidden=true;
+  ui.digits.forEach(input=>{ input.value=''; });
+  if(ui.status) ui.status.textContent=transferText('Bestätigungscode wird angefordert…');
+  try{
+    const endpoint=(window.UMATE_WORKER_URL||'https://umate-api.canmatteo.workers.dev/').replace(/\/+$/,'');
+    const headers={
+      'Content-Type':'application/json',
+      Authorization:`Bearer ${await targetUser.getIdToken(true)}`
+    };
+    const response=await fetch(`${endpoint}/auth/magicwrite/transfer-email`,{
+      method:'POST',
+      headers,
+      body:JSON.stringify({
+        sourceEmail:email,
+        requestId,
+        apiKey:window.LEGACY_FIREBASE_CONFIG.apiKey,
+        language:window.getAppLanguage?.()==='en'?'en':'de'
+      })
+    });
+    let result;
+    try{ result=await response.json(); }
+    catch{ throw new Error('Der E-Mail-Dienst hat eine ungültige Antwort geliefert.'); }
+    if(!response.ok||result?.accepted!==true){
+      throw new Error(result?.error||'Der Bestätigungscode konnte nicht gesendet werden.');
+    }
+    saveMagicWriteTransferState({...state,stage:'code-sent'});
+    const message='Falls diese Adresse zu einem MagicWrite-Konto gehört, wurde ein Bestätigungscode gesendet.';
+    if(ui.status) ui.status.textContent=window.translateAppText?.(message)||message;
+    if(ui.code) ui.code.hidden=false;
+    ui.digits[0]?.focus();
+    updateMagicWriteTransferSection();
+  }catch(error){
+    console.error('MagicWrite: Bestätigungscode konnte nicht gesendet werden.',error);
+    try{
+      saveMagicWriteTransferState({...state,stage:'failed',errorMessage:error?.message||''});
+    }catch(storageError){
+      console.error('MagicWrite: Der fehlgeschlagene Versandstatus konnte nicht gespeichert werden.',storageError);
+    }
+    if(ui.status) ui.status.textContent=magicWriteTransferErrorText(error?.message);
+  }finally{
+    if(button) button.disabled=false;
+  }
+}
+
+function magicWriteTransferCodeInput(input){
+  const digits=String(input.value||'').replace(/\D/g,'');
+  const fields=[...input.parentElement.querySelectorAll('input')];
+  const index=fields.indexOf(input);
+  if(digits.length>1){
+    Array.from(digits.slice(0,fields.length-index)).forEach((digit,offset)=>{
+      fields[index+offset].value=digit;
+    });
+    fields[Math.min(index+digits.length,fields.length-1)]?.focus();
+    return;
+  }
+  input.value=digits;
+  if(input.value){
+    fields[index+1]?.focus();
+  }
+}
+
+function magicWriteTransferCodeKeydown(input,event){
+  if(event.key==='Enter'){
+    event.preventDefault();
+    verifyMagicWriteTransferCode();
+    return;
+  }
+  if(event.key!=='Backspace'||input.value) return;
+  const fields=[...input.parentElement.querySelectorAll('input')];
+  const index=fields.indexOf(input);
+  if(index>0){
+    fields[index-1].focus();
+    fields[index-1].value='';
+  }
+}
+
+function magicWriteTransferCodePaste(input,event){
+  const pasted=String(event.clipboardData?.getData('text')||'').replace(/\D/g,'').slice(0,6);
+  if(!pasted) return;
+  event.preventDefault();
+  const fields=[...input.parentElement.querySelectorAll('input')];
+  const start=Math.max(fields.indexOf(input),0);
+  Array.from(pasted).forEach((digit,index)=>{
+    if(fields[start+index]) fields[start+index].value=digit;
+  });
+  fields[Math.min(start+pasted.length,fields.length-1)]?.focus();
+}
+
+async function verifyMagicWriteTransferCode(){
+  if(!deviceIsOnline) return;
+  const ui=getMagicWriteTransferUi();
+  const state=readMagicWriteTransferState();
+  if(!state||!['code-sent','email-sent'].includes(state.stage)){
+    if(ui.status) ui.status.textContent=transferText('Fordere zuerst einen neuen Bestätigungscode an.');
+    return;
+  }
+  const targetUser=fbAuth?.currentUser;
+  if(!targetUser||!targetUser.emailVerified||targetUser.uid!==state.targetUid){
+    if(ui.status) ui.status.textContent=transferText('Melde dich mit dem uWrite-Konto an, für das die Übertragung bestimmt ist.');
+    return;
+  }
+  const code=ui.digits.map(input=>input.value).join('');
+  if(!/^\d{6}$/.test(code)){
+    if(ui.status) ui.status.textContent=transferText('Gib alle sechs Ziffern des Codes ein.');
+    ui.digits.find(input=>!input.value)?.focus();
+    return;
+  }
+  if(ui.verify) ui.verify.disabled=true;
+  try{
+    const endpoint=(window.UMATE_WORKER_URL||'https://umate-api.canmatteo.workers.dev/').replace(/\/+$/,'');
+    const targetIdToken=await targetUser.getIdToken(true);
+    const response=await fetch(`${endpoint}/auth/magicwrite/verify-code`,{
+      method:'POST',
+      headers:{
+        'Content-Type':'application/json',
+        Authorization:`Bearer ${targetIdToken}`
+      },
+      body:JSON.stringify({requestId:state.requestId,code,targetUid:targetUser.uid})
+    });
+    let result;
+    try{ result=await response.json(); }
+    catch{ throw new Error('Der Bestätigungsdienst hat eine ungültige Antwort geliefert.'); }
+    if(!response.ok||result?.approved!==true){
+      throw new Error(result?.error||'Der Bestätigungscode ist ungültig oder abgelaufen.');
+    }
+    if(String(result.sourceEmail||'').toLowerCase()!==state.sourceEmail||
+       String(result.targetUid||'')!==state.targetUid||
+       typeof result.approvalLink!=='string'){
+      throw new Error('Der Bestätigungscode gehört nicht zu dieser Übertragungsanfrage.');
+    }
+    const legacyAuth=getLegacyFirebaseApp().auth();
+    let legacyUser=legacyAuth.currentUser;
+    if(!legacyUser||!legacyUser.emailVerified||
+       String(legacyUser.email||'').trim().toLowerCase()!==state.sourceEmail){
+      const credential=await legacyAuth.signInWithEmailLink(state.sourceEmail,result.approvalLink);
+      legacyUser=credential.user;
+    }
+    if(!legacyUser.emailVerified||
+       String(legacyUser.email||'').trim().toLowerCase()!==state.sourceEmail){
+      throw new Error('Die bestätigte MagicWrite-E-Mail-Adresse stimmt nicht mit der Anfrage überein.');
+    }
+    saveMagicWriteTransferState({...state,stage:'approved'});
+    await resumeApprovedMagicWriteTransfer(targetUser);
+    updateMagicWriteTransferSection();
+  }catch(error){
+    console.error('MagicWrite: Bestätigungscode konnte nicht geprüft werden.',error);
+    if(ui.status) ui.status.textContent=transferText(error?.message||'Der Bestätigungscode konnte nicht geprüft werden.');
+  }finally{
+    if(ui.verify) ui.verify.disabled=false;
+  }
+}
+
+async function resumeMagicWriteTransferNow(){
+  await resumeApprovedMagicWriteTransfer(fbAuth?.currentUser);
 }
 
 // ── PASSWORD RESET ─────────────────────────────────────────
@@ -918,12 +1414,15 @@ async function refreshEmailVerification(isLoginFlow, silent = false){
     fbUser = fbAuth.currentUser;
     if(fbUser?.emailVerified){
       await fbUser.getIdToken(true);
+      magicWriteTransferIntentOpenedUid='';
       stopEmailVerificationPolling();
-      closeLoginModal();
+      finishUWriteAuthentication();
       closeVerifyRequiredModal();
       updateAccountSection();
       await loadFromFirebase();
       subscribeToFirebase();
+      await resumeApprovedMagicWriteTransfer(fbUser);
+      await resumeMagicWriteTransferIntent(fbUser);
       if(!silent) showToast(isLoginFlow ? 'E-Mail bestätigt ✓ Willkommen!' : 'E-Mail bestätigt ✓ Daten werden geladen…');
     } else {
       openVerifyRequiredModal();
@@ -944,6 +1443,7 @@ async function checkVerificationAndLoad(silent = false){
 async function resendVerificationEmailModal(){
   if(!fbUser) return;
   try{
+    setVerificationEmailLanguage();
     await fbUser.sendEmailVerification();
     showToast('Bestätigungs-E-Mail erneut gesendet ✓');
   }catch(err){
@@ -957,6 +1457,7 @@ async function resendVerificationEmailModal(){
 async function resendVerificationEmail(){
   if(!fbUser) return;
   try{
+    setVerificationEmailLanguage();
     await fbUser.sendEmailVerification();
     showToast('Bestätigungs-E-Mail erneut gesendet ✓');
   }catch(err){
@@ -1237,6 +1738,12 @@ window.addEventListener('online', ()=>{
   deviceIsOnline = true;
   document.documentElement.classList.remove('offline');
   updateAuthUI(fbUser);
+  updateMagicWriteTransferSection();
+  resumeMagicWriteTransferIntent(fbAuth?.currentUser);
+  resumeApprovedMagicWriteTransfer(fbAuth?.currentUser).catch(error=>{
+    console.error('MagicWrite-Übertragung konnte online nicht fortgesetzt werden.',error);
+    showToast(error?.message||'Die MagicWrite-Übertragung konnte nicht fortgesetzt werden.');
+  });
 });
 window.addEventListener('offline', ()=>{
   deviceIsOnline = false;
@@ -1248,6 +1755,18 @@ updateAuthUI(null);
 
 Object.assign(window,{
   openLoginModal,
+  openMagicWriteMigration,
+  startMagicWriteTransferAuth,
+  editMagicWriteTransferEmail,
+  sendMagicWriteTransferEmailToUWriteAddress,
+  sendMagicWriteTransferEmail,
+  verifyMagicWriteTransferCode,
+  magicWriteTransferCodeInput,
+  magicWriteTransferCodeKeydown,
+  magicWriteTransferCodePaste,
+  resumeMagicWriteTransferNow,
+  continueToMagicWriteTransfer,
+  updateMagicWriteTransferSection,
   closeLoginModal,
   signOutUser,
   confirmSignOut,
@@ -1278,6 +1797,18 @@ export const publicApi = {
   lmTogglePw,
   loginScreen,
   openLoginModal,
+  openMagicWriteMigration,
+  startMagicWriteTransferAuth,
+  editMagicWriteTransferEmail,
+  sendMagicWriteTransferEmailToUWriteAddress,
+  sendMagicWriteTransferEmail,
+  verifyMagicWriteTransferCode,
+  magicWriteTransferCodeInput,
+  magicWriteTransferCodeKeydown,
+  magicWriteTransferCodePaste,
+  resumeMagicWriteTransferNow,
+  continueToMagicWriteTransfer,
+  updateMagicWriteTransferSection,
   openReauthModal,
   openVerifyRequiredModal,
   reauthAndDelete,
@@ -1289,6 +1820,7 @@ export const publicApi = {
   setSyncStatus,
   signInWithEmail,
   signInWithGoogle,
+  hideMagicWriteTransferProgress,
   signOutUser,
   confirmSignOut,
   closeLogoutConfirm,

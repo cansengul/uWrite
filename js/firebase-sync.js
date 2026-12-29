@@ -481,10 +481,11 @@ function mergeCombine(){
 }
 
 async function importLegacyProfile(legacyProfile){
-  if(!fbUser||!fbDb||!legacyProfile||typeof legacyProfile!=='object') return {importedCharacters:0};
-  const uid=fbUser.uid;
-  const userRef=fbDb.ref(`users/${uid}`);
-  const targetProfile=(await userRef.once('value')).val()||{};
+  if(!legacyProfile||typeof legacyProfile!=='object') return {importedCharacters:0};
+  if(!fbUser) throw new Error('Melde dich zuerst bei einem uWrite-Konto an, um MagicWrite-Daten zu übertragen.');
+  if(!fbDb) throw new Error('Das uWrite-Profil konnte für den MagicWrite-Import nicht geladen werden.');
+  const targetProfile=(await fbDb.ref(`users/${fbUser.uid}`).once('value')).val()||{};
+  const syncToAccount=true;
   const targetMetadata=targetProfile.metadata||{};
   const legacyGlyphs=_parseGlyphs(typeof legacyProfile.glyphs==='string'
     ? legacyProfile.glyphs
@@ -516,7 +517,9 @@ async function importLegacyProfile(legacyProfile){
   const imported=[];
 
   for(const [character,variants] of Object.entries(legacyGlyphs)){
-    if(Object.hasOwn(targetGlyphRecords,encodeGlyphKey(character))||
+    const targetRecord=targetGlyphRecords[encodeGlyphKey(character)];
+    const targetRecordIsDeleted=targetRecord?.x===true;
+    if((Object.hasOwn(targetGlyphRecords,encodeGlyphKey(character))&&!targetRecordIsDeleted)||
        Object.hasOwn(targetLegacyGlyphs,character)||Object.hasOwn(store.g,character)) continue;
     store.g[character]=variants;
     store.revision++;
@@ -586,13 +589,16 @@ async function importLegacyProfile(legacyProfile){
 
   if(imported.length||restoredTarget.length){
     buildGrid();refreshChar();updateProg();schedRender();
-    openDB().then(()=>{
-      db.transaction('profiles','readwrite')
-        .objectStore('profiles')
-        .put({name:'default',g:store.toJSON(),ts:Date.now()});
-    }).catch(error=>console.error('Firebase: Übernommene Zeichen konnten nicht lokal gespeichert werden.',error));
+    await openDB();
+    await new Promise((resolve,reject)=>{
+      const transaction=db.transaction('profiles','readwrite');
+      transaction.objectStore('profiles').put({name:'default',g:store.toJSON(),ts:Date.now()});
+      transaction.oncomplete=resolve;
+      transaction.onerror=()=>reject(transaction.error||new Error('Lokaler Speicher fehlgeschlagen.'));
+      transaction.onabort=()=>reject(transaction.error||new Error('Lokaler Speicher wurde abgebrochen.'));
+    });
   }
-  if(Object.values(_dirty).some(Boolean)) await pushToFirebase();
+  if(syncToAccount&&Object.values(_dirty).some(Boolean)) await pushToFirebase();
   return {importedCharacters:imported.length};
 }
 
