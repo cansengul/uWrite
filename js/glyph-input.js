@@ -398,8 +398,7 @@ async function saveStroke(){
   if(curCustomIdx>=0){refreshCustomChar();buildCustomGrid();}else{refreshChar();}
   await persistProfile(); // await so IndexedDB write completes before any async code runs
   schedRender();
-  // 10-second debounce for manual tab edits — rapid changes extend the wait
-  scheduleManualSync([ch]);
+  await scheduleManualSync([ch]);
   const varCount = store.get(ch).length;
   if(scanQueue.length>0){
     // Auto-advance to next queue character only when saving the VERY FIRST variant.
@@ -581,7 +580,7 @@ function exCancelCd(){
   if(bar){bar.style.strokeDashoffset='1000';bar.style.opacity='0';}
 }
 
-function exCommit(){
+async function exCommit(){
   exCancelCd();
   if(exStrokes.length>0){
     const ch = CHARS[exCharIdx];
@@ -598,9 +597,9 @@ function exCommit(){
     if(previousIndex>=0) store.del(ch,previousIndex);
     const updatedVariants=store.get(ch);
     exSessionVariants.set(ch,updatedVariants[updatedVariants.length-1]);
-    persistProfile();
+    await persistProfile();
     refreshChar(); updateProg(); schedRender();
-    scheduleManualSync([ch]);
+    await scheduleManualSync([ch]);
   }
   exAdvance();
 }

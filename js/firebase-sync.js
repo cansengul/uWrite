@@ -26,7 +26,7 @@ const PROFILE_SYNC_ENDPOINT = `${(window.UMATE_WORKER_URL || 'https://umate-api.
 
 // ── GLYPH LIMIT ─────────────────────────────────────────────
 // Retain the existing per-profile cap while compacting each variant losslessly.
-const MAX_GLYPH_BYTES = 3145728; // 3 MB
+const MAX_GLYPH_BYTES = 524288; // 0.5 MiB
 
 // A timestamp cache lets the app fetch only glyph records changed since its last sync.
 const _GLYPH_TS_KEY = 'mw-glyph-ts';
@@ -810,22 +810,17 @@ function scheduleSync(){
   syncTimer = setTimeout(pushToFirebase, 1500);
 }
 
-// Manual-edit debounce: called when the user adds/removes a variant in the Einrichten tab.
-// Saves locally immediately; waits 10 s (resetting on each further change) before uploading.
-// On page reload before the timer fires, the pending-dirty flag triggers the merge modal.
-function scheduleManualSync(characters){
+// Called when the user adds/removes a variant in the Einrichten tab.
+// The local profile is saved first; the account upload runs immediately afterward.
+async function scheduleManualSync(characters){
   if(characters!==undefined) markGlyphChanges(characters);
   else markGlyphChanges(Object.keys(store.g||{}));
   if(!fbUser || !fbDb){ return; } // no cloud configured — local save is enough
 
-  // Reset both timers so every new edit restarts the 10-s window
   clearTimeout(_manualEditTimer);
+  _manualEditTimer = null;
   setSyncStatus('pending');
-
-  _manualEditTimer = setTimeout(() => {
-    _manualEditTimer = null;
-    pushToFirebase();
-  }, 10000);
+  await pushToFirebase();
 }
 
 function _showCountdownBadge(seconds){
@@ -870,12 +865,12 @@ async function pushToFirebase(){
       const variants=store.g[character];
       glyphPayloads.set(character,variants?encodeGlyphVariants(variants):null);
     }
-    const serializedGlyphs=store.toJSON();
-    const glyphDataSize=new TextEncoder().encode(
-      typeof serializedGlyphs==='string'?serializedGlyphs:JSON.stringify(serializedGlyphs)
-    ).byteLength;
-    if(sending.glyphs&&glyphDataSize>MAX_GLYPH_BYTES){
-      throw new Error('Das lokale Zeichenprofil überschreitet das Speicherlimit.');
+    const compressedGlyphDataSize=Object.entries(store.g||{}).reduce((bytes,[character,variants])=>{
+      const encoded=encodeGlyphVariants(variants);
+      return bytes+new TextEncoder().encode(JSON.stringify(character)+JSON.stringify(encoded)).byteLength;
+    },0);
+    if(sending.glyphs&&compressedGlyphDataSize>MAX_GLYPH_BYTES){
+      throw new Error('Das komprimierte Zeichenprofil überschreitet das Speicherlimit.');
     }
     const metadataChanges={};
     if(sending.customChars) metadataChanges.customChars=JSON.stringify(customChars);
