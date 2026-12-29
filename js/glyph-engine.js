@@ -1111,6 +1111,9 @@ async function doImport(){
   await persistProfile();
   _reconcileCustomChars();
   buildGrid(); buildCustomGrid(); refreshChar(); updateProg(); schedRender();
+  if(window.fbUser && window.fbDb){
+    await window.scheduleManualSync?.(selected);
+  }
   closeImportModal();
   showToast(`${selected.length} Zeichen importiert ✓`);
 }

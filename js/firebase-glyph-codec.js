@@ -3,11 +3,10 @@ const GLYPH_RECORD_PREFIX = 'g1:';
 const DELTA_GLYPH_RECORD_PREFIX = 'g2:';
 const GLYPH_KEY_PATTERN = /^(?:[0-9a-f]{1,6})(?:_[0-9a-f]{1,6})*$/;
 // Quantize below the visible rendering precision before delta encoding.
-const GLYPH_DECIMAL_PLACES = 2;
+const GLYPH_DECIMAL_PLACES = 4;
 const GLYPH_STORAGE_SCALE = 10 ** GLYPH_DECIMAL_PLACES;
 const BASE64URL_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 const MAX_GLYPH_RECORD_LENGTH = 32_768;
-const GLYPH_SIMPLIFY_TOLERANCE = 0.35;
 
 function compactGlyphNumber(value){
   const rounded=Number(value.toFixed(GLYPH_DECIMAL_PLACES));
@@ -18,47 +17,6 @@ function quantizeGlyphNumber(value){
   const quantized=Math.round(compactGlyphNumber(value)*GLYPH_STORAGE_SCALE);
   if(!Number.isSafeInteger(quantized)) throw new TypeError('Ein Zeichen-Wert liegt außerhalb des speicherbaren Bereichs.');
   return quantized;
-}
-
-function pointDistanceToSegment(point,start,end){
-  const dx=end[0]-start[0];
-  const dy=end[1]-start[1];
-  const dp=(end[2]-start[2])*25;
-  const px=point[0]-start[0];
-  const py=point[1]-start[1];
-  const pp=(point[2]-start[2])*25;
-  if(dx===0&&dy===0){
-    return Math.hypot(px,py,pp);
-  }
-  const t=Math.max(0,Math.min(1,(px*dx+py*dy+pp*dp)/(dx*dx+dy*dy+dp*dp)));
-  return Math.hypot(px-t*dx,py-t*dy,pp-t*dp);
-}
-
-function simplifyStrokePoints(points){
-  if(points.length<=2) return points;
-  const keep=new Uint8Array(points.length);
-  keep[0]=1;
-  keep[points.length-1]=1;
-  const stack=[[0,points.length-1]];
-  while(stack.length){
-    const [start,end]=stack.pop();
-    let maxDistance=0;
-    let split=-1;
-    const startPoint=points[start];
-    const endPoint=points[end];
-    for(let index=start+1;index<end;index++){
-      const distance=pointDistanceToSegment(points[index],startPoint,endPoint);
-      if(distance>maxDistance){
-        maxDistance=distance;
-        split=index;
-      }
-    }
-    if(split>=0&&maxDistance>GLYPH_SIMPLIFY_TOLERANCE){
-      keep[split]=1;
-      stack.push([start,split],[split,end]);
-    }
-  }
-  return points.filter((_,index)=>keep[index]);
 }
 
 function writeUnsignedVarint(bytes,value){
@@ -140,10 +98,9 @@ function encodeDeltaGlyphVariants(packed){
     writeSignedVarint(bytes,quantizeGlyphNumber(advance));
     writeUnsignedVarint(bytes,strokes.length);
     for(const stroke of strokes){
-      const simplifiedStroke=simplifyStrokePoints(stroke);
-      writeUnsignedVarint(bytes,simplifiedStroke.length);
+      writeUnsignedVarint(bytes,stroke.length);
       let previous=[0,0,0];
-      for(const point of simplifiedStroke){
+      for(const point of stroke){
         const current=point.map(quantizeGlyphNumber);
         for(let axis=0;axis<3;axis++) writeSignedVarint(bytes,current[axis]-previous[axis]);
         previous=current;

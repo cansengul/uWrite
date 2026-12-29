@@ -1,6 +1,7 @@
 // Authentication, account management, and account-facing UI.
 // ═══════════════════════════════════════════════════════════
 import { normalizeEmailName } from './email-utils.js';
+import { encodeGlyphVariants } from './firebase-glyph-codec.js';
 
 const AUTH_PROFILE_CACHE_KEY = 'mw-auth-profile';
 const MAGICWRITE_TRANSFER_STORAGE_KEY = 'uwrite-magicwrite-transfer';
@@ -102,7 +103,7 @@ function readMagicWriteTransferState(){
        !/^[A-Za-z0-9_-]{16,80}$/.test(String(state.requestId||''))||
        !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(state.sourceEmail||''))||
        !/^[A-Za-z0-9_-]{1,128}$/.test(String(state.targetUid||''))||
-       !['sending','code-sent','email-sent','approved','completed','failed'].includes(state.stage)) return null;
+       !['sending','code-sent','email-sent','approved','transferring','completed','failed'].includes(state.stage)) return null;
     return state;
   }catch(error){
     console.error('MagicWrite: Der gespeicherte Übertragungsstatus konnte nicht gelesen werden.',error);
@@ -298,7 +299,7 @@ async function resumeApprovedMagicWriteTransfer(targetUser=fbAuth?.currentUser){
     updateMagicWriteTransferSection();
     return;
   }
-  if(!state||state.stage!=='approved'||!deviceIsOnline||magicWriteTransferInProgress||
+  if(!state||!['approved','transferring'].includes(state.stage)||!deviceIsOnline||magicWriteTransferInProgress||
      !targetUser||targetUser.uid!==state.targetUid) return;
   const legacyApp=getLegacyFirebaseApp();
   const legacyAuth=legacyApp.auth();
@@ -308,6 +309,7 @@ async function resumeApprovedMagicWriteTransfer(targetUser=fbAuth?.currentUser){
 
   magicWriteTransferInProgress=true;
   try{
+    saveMagicWriteTransferState({...state,stage:'transferring'});
     showMagicWriteTransferProgress();
     const result=await completeMagicWriteMigration(targetUser,legacyApp,legacyUser,state.requestId,{
       keepLegacyOnFailure:true,
@@ -345,7 +347,7 @@ async function resumeMagicWriteEmailLink(){
   const params=new URLSearchParams(window.location.search);
   const transferState=readMagicWriteTransferState();
   const hasTransferLink=params.has('magicwriteTransfer')&&params.has('transferEmail')&&params.has('transferTarget');
-  if(!hasTransferLink&&!['approved','completed'].includes(transferState?.stage)) return;
+  if(!hasTransferLink&&!['approved','transferring','completed'].includes(transferState?.stage)) return;
   const legacyAuth=getLegacyFirebaseApp().auth();
   if(legacyAuth.isSignInWithEmailLink(window.location.href)){
     const requestId=String(params.get('magicwriteTransfer')||'');
@@ -521,7 +523,7 @@ function initFirebase(){
         await resumeApprovedMagicWriteTransfer(fbAuth.currentUser);
         await resumeMagicWriteTransferIntent(fbAuth.currentUser);
         const transferState=readMagicWriteTransferState();
-        if(transferState?.stage==='approved'&&transferState.targetUid&&transferState.targetUid!==fbAuth.currentUser?.uid){
+        if(['approved','transferring'].includes(transferState?.stage)&&transferState.targetUid&&transferState.targetUid!==fbAuth.currentUser?.uid){
           showToast('Die MagicWrite-E-Mail ist bestätigt, aber für ein anderes uWrite-Konto. Melde dich mit diesem Konto an, um fortzufahren.');
         }
       } else {
@@ -530,7 +532,7 @@ function initFirebase(){
         closeVerifyRequiredModal();
         setSyncStatus('idle');
         const transferState=readMagicWriteTransferState();
-        if(transferState?.stage==='approved'&&transferState.targetUid&&authStateResolved){
+        if(['approved','transferring'].includes(transferState?.stage)&&transferState.targetUid&&authStateResolved){
           showToast('Die MagicWrite-E-Mail ist bestätigt. Melde dich mit dem gewünschten uWrite-Konto an, um fortzufahren.');
           openLoginModal();
         }
@@ -1136,7 +1138,10 @@ function updateMagicWriteTransferSection(){
     }
   }
   if(!ui.status||!ui.send) return;
-  const showCode=Boolean(matchingState&&['code-sent','email-sent'].includes(matchingState.stage));
+  const showCode=Boolean(matchingState&&(
+    ['code-sent','email-sent'].includes(matchingState.stage) ||
+    (matchingState.stage==='failed'&&matchingState.codeAvailable===true)
+  ));
   if(ui.code) ui.code.hidden=!showCode;
   if(ui.digits.length&&!showCode) ui.digits.forEach(input=>{ input.value=''; });
 
@@ -1144,7 +1149,7 @@ function updateMagicWriteTransferSection(){
     ui.status.textContent=transferText('Eine ausstehende Bestätigung gehört zu einem anderen uWrite-Konto. Melde dich mit diesem Konto an, um fortzufahren.');
     ui.send.textContent=transferText('Code erneut senden');
     ui.send.onclick=()=>sendMagicWriteTransferEmail();
-  }else if(matchingState?.stage==='approved'){
+  }else if(['approved','transferring'].includes(matchingState?.stage)){
     ui.status.textContent=transferText('Deine E-Mail ist bestätigt. Die Übertragung wird fortgesetzt, sobald dieses uWrite-Konto aktiv ist.');
     ui.send.textContent=transferText('Übertragung fortsetzen');
     ui.send.onclick=resumeMagicWriteTransferNow;
@@ -1206,32 +1211,42 @@ async function sendMagicWriteTransferEmail(){
     return;
   }
   if(!fbReady){ showToast('Firebase ist nicht konfiguriert.'); return; }
+  const previousState=readMagicWriteTransferState();
+  const reusableState=previousState?.targetUid===targetUser.uid &&
+    previousState.sourceEmail===email &&
+    ['code-sent','email-sent','failed'].includes(previousState.stage) &&
+    (previousState.stage!== 'failed'||previousState.codeAvailable===true)
+    ? previousState
+    : null;
   let requestId;
   try{
-    requestId=createMagicWriteTransferRequestId();
+    requestId=reusableState?.requestId||createMagicWriteTransferRequestId();
   }catch(error){
     console.error('MagicWrite: Eine sichere Übertragungsanfrage konnte nicht erstellt werden.',error);
     if(ui.status) ui.status.textContent=transferText(error.message);
     return;
   }
-  const state={
+  const state=reusableState||{
     requestId,
     sourceEmail:email,
     targetUid:targetUser.uid,
     stage:'sending',
     createdAt:Date.now()
   };
-  try{
-    saveMagicWriteTransferState(state);
-  }catch(error){
-    showToast(error.message);
-    return;
+  if(!reusableState){
+    try{
+      saveMagicWriteTransferState(state);
+    }catch(error){
+      showToast(error.message);
+      return;
+    }
   }
   const button=ui.send;
   if(button) button.disabled=true;
   if(ui.code) ui.code.hidden=true;
   ui.digits.forEach(input=>{ input.value=''; });
   if(ui.status) ui.status.textContent=transferText('Bestätigungscode wird angefordert…');
+  let result;
   try{
     const endpoint=(window.UMATE_WORKER_URL||'https://umate-api.canmatteo.workers.dev/').replace(/\/+$/,'');
     const headers={
@@ -1248,7 +1263,6 @@ async function sendMagicWriteTransferEmail(){
         language:window.getAppLanguage?.()==='en'?'en':'de'
       })
     });
-    let result;
     try{ result=await response.json(); }
     catch{ throw new Error('Der E-Mail-Dienst hat eine ungültige Antwort geliefert.'); }
     if(!response.ok||result?.accepted!==true){
@@ -1263,11 +1277,19 @@ async function sendMagicWriteTransferEmail(){
   }catch(error){
     console.error('MagicWrite: Bestätigungscode konnte nicht gesendet werden.',error);
     try{
-      saveMagicWriteTransferState({...state,stage:'failed',errorMessage:error?.message||''});
+      saveMagicWriteTransferState({
+        ...state,
+        stage:'failed',
+        codeAvailable:result?.codeAvailable===true ||
+          reusableState?.codeAvailable===true ||
+          ['code-sent','email-sent'].includes(reusableState?.stage),
+        errorMessage:error?.message||''
+      });
     }catch(storageError){
       console.error('MagicWrite: Der fehlgeschlagene Versandstatus konnte nicht gespeichert werden.',storageError);
     }
     if(ui.status) ui.status.textContent=magicWriteTransferErrorText(error?.message);
+    updateMagicWriteTransferSection();
   }finally{
     if(button) button.disabled=false;
   }
@@ -1321,7 +1343,8 @@ async function verifyMagicWriteTransferCode(){
   if(!deviceIsOnline) return;
   const ui=getMagicWriteTransferUi();
   const state=readMagicWriteTransferState();
-  if(!state||!['code-sent','email-sent'].includes(state.stage)){
+  if(!state||!['code-sent','email-sent'].includes(state.stage)&&
+     !(state.stage==='failed'&&state.codeAvailable===true)){
     if(ui.status) ui.status.textContent=transferText('Fordere zuerst einen neuen Bestätigungscode an.');
     return;
   }
@@ -1607,7 +1630,10 @@ function updateGlyphLimitBar(){
   if(section) section.style.display = fbUser ? 'block' : 'none';
   if(!fbUser) return; // no limit when offline
 
-  const bytes  = store ? store.toJSON().length : 0;
+  const bytes = store ? Object.entries(store.g||{}).reduce((total,[character,variants])=>{
+    const encoded=encodeGlyphVariants(variants);
+    return total+new TextEncoder().encode(JSON.stringify(character)+JSON.stringify(encoded)).byteLength;
+  },0) : 0;
   const usedKB = Math.round(bytes / 1024);
   const pct    = Math.min(100, Math.round(bytes / MAX_GLYPH_BYTES * 100));
   const bar    = document.getElementById('acct-limit-bar');
