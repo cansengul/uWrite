@@ -1323,6 +1323,107 @@
 }
 .welcome-navigation .btn { min-height: 38px; padding-inline: 12px; font-size: 12px; white-space: nowrap; }
 .welcome-navigation .btn[hidden] { display: none; }
+
+.welcome-card {
+  width:min(760px,94vw);
+  max-width:760px;
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:0;
+  padding:0;
+  overflow:hidden;
+  background:var(--paper) !important;
+  border-color:var(--glass-edge) !important;
+}
+.welcome-card .welcome-content {
+  min-height:0;
+  display:grid;
+  grid-template-columns:minmax(0,1.08fr) minmax(300px,.92fr);
+  align-items:stretch;
+  gap:0;
+}
+.welcome-promo {
+  display:flex;
+  min-height:490px;
+  flex-direction:column;
+  justify-content:space-between;
+  gap:24px;
+  padding:34px 36px;
+  color:#F7FBFF;
+  background:linear-gradient(145deg,#073B54 0%,#087E91 58%,#5A8D76 100%);
+}
+.welcome-promo .welcome-brand { color:#fff; }
+.welcome-promo .welcome-kicker { color:#B7F1E2; }
+.welcome-promo .welcome-hero-copy { max-width:none; text-align:left; }
+.welcome-promo .welcome-hero-copy h2 { color:#fff; font-size:30px!important; }
+.welcome-promo .welcome-hero-copy p { color:rgba(247,251,255,.82); font-size:13px; }
+.welcome-promo .welcome-benefits { gap:10px; }
+.welcome-promo .welcome-benefits>div {
+  border-color:rgba(255,255,255,.14);
+  background:rgba(255,255,255,.08);
+  color:#fff;
+}
+.welcome-promo .welcome-benefits small { color:rgba(247,251,255,.72); }
+.welcome-promo .welcome-benefits svg { color:#B7F1E2; }
+.welcome-actions {
+  display:flex;
+  flex-direction:column;
+  justify-content:flex-start;
+  gap:18px;
+  padding:54px 34px 28px;
+  background:var(--paper);
+  color:var(--ink);
+}
+.welcome-action-heading h3 { margin:8px 0 0; color:var(--ink); font-size:22px; }
+.welcome-action-heading p { margin:8px 0 0; color:var(--ink-soft); font-size:13px; line-height:1.55; }
+.welcome-actions .welcome-account-btn { width:100%; }
+.welcome-transfer-note {
+  display:flex;
+  flex-direction:column;
+  gap:7px;
+  margin-top:auto;
+  padding:16px;
+  border:1px solid var(--ui-border);
+  border-radius:14px;
+  background:var(--paper-warm);
+  color:var(--ink);
+}
+.welcome-transfer-note>strong { font-size:12px; }
+.welcome-transfer-note p { margin:0; color:var(--ink-soft); font-size:11px; line-height:1.45; }
+.welcome-transfer-brands {
+  display:flex;
+  align-items:center;
+  gap:7px;
+  margin-bottom:5px;
+  color:var(--ink-soft);
+  font-size:11px;
+}
+.welcome-transfer-brands svg { width:14px; height:14px; color:var(--accent); }
+.welcome-transfer-brands strong { color:var(--ink); }
+.welcome-transfer-btn {
+  display:flex;
+  width:100%;
+  min-height:38px;
+  align-items:center;
+  justify-content:center;
+  gap:7px;
+  margin-top:5px;
+  border:1px solid var(--ui-border);
+  border-radius:9px;
+  background:transparent;
+  color:var(--accent);
+  font:600 11px -apple-system,'SF Pro Text',sans-serif;
+  cursor:pointer;
+}
+.welcome-transfer-btn svg { width:15px;height:15px; }
+.welcome-navigation {
+  grid-column:2;
+  padding:0 34px 26px;
+  background:var(--paper);
+}
+.welcome-navigation .welcome-skip { order:1; }
+.welcome-navigation #tut-btn-next { order:2; min-width:0; flex:1; }
+
 @keyframes brand-old-arrive { from { opacity: 0; transform: translateY(8px) scale(.9); } 55% { opacity: 1; transform: translateY(-2px) scale(1.03); } to { opacity: .68; transform: translateY(0) scale(1); } }
 @keyframes brand-new-arrive { from { opacity: 0; transform: translateY(7px) scale(.94); } 65% { opacity: 1; transform: translateY(-1px) scale(1.02); } to { opacity: 1; transform: none; } }
 @keyframes brand-arrow-arrive { from { opacity: 0; transform: translateX(-6px); } to { opacity: 1; transform: none; } }
@@ -1380,6 +1481,16 @@
   .brand-migration { gap: 10px; }
   .brand-migration-old,.brand-migration-new { min-width: 96px; }
   .welcome-navigation .btn { padding-inline: 9px; font-size: 11px; }
+}
+@media (max-width:700px) {
+  .welcome-card { width:min(440px,94vw); padding:0; gap:0; }
+  .welcome-card .welcome-content { grid-template-columns:1fr; }
+  .welcome-promo { min-height:0; gap:18px; padding:26px 24px; }
+  .welcome-promo .welcome-hero-copy h2 { font-size:24px!important; }
+  .welcome-promo .welcome-benefits { display:none; }
+  .welcome-actions { gap:14px; padding:24px; }
+  .welcome-transfer-note { margin-top:0; }
+  .welcome-navigation { grid-column:1; padding:0 24px 24px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .welcome-overlay,.welcome-card,.welcome-dots>div,.welcome-account-btn,

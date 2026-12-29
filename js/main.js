@@ -373,23 +373,43 @@ function showTutorial(){
   const content=document.getElementById('tut-content');
   const btnNext=document.getElementById('tut-btn-next');
   const skip=document.querySelector('.welcome-skip');
+  const logoSrc=document.querySelector('#app-header .logo-mark')?.src||'./icons/logo-mark.png';
   if(content){
     content.innerHTML=`
-      <div class="welcome-brand">
-        <img src="./icons/logo-mark.png" alt="">
-        <span>uWrite</span>
-      </div>
-      <div class="welcome-copy welcome-hero-copy">
-        <span class="welcome-kicker">Willkommen bei uWrite</span>
-        <h2>Deine Handschrift. Dein Tempo.</h2>
-        <p>Richte deine persönliche Handschrift einmal ein und verwandle Texte, Arbeitsblätter und Notizen in dein eigenes Schriftbild.</p>
-      </div>
-      <div class="welcome-benefits">
-        <div><i data-lucide="pen-tool"></i><span><strong>Einfach einrichten</strong><small>Zeichen aufnehmen und direkt loslegen</small></span></div>
-        <div><i data-lucide="bot"></i><span><strong>Mit uMate lernen</strong><small>Arbeitsblätter lösen und besser verstehen</small></span></div>
-        <div><i data-lucide="cloud-sync"></i><span><strong>Geräteübergreifend</strong><small>Mit einem Konto alles synchron halten</small></span></div>
-      </div>
-      <button class="welcome-account-btn" onclick="welcomeSignIn()"><i data-lucide="cloud-sync" aria-hidden="true"></i>Konto verbinden</button>
+      <section class="welcome-promo">
+        <div class="welcome-brand">
+          <img src="${logoSrc}" alt="">
+          <span>uWrite</span>
+        </div>
+        <div class="welcome-copy welcome-hero-copy">
+          <span class="welcome-kicker">Willkommen bei uWrite</span>
+          <h2>Deine Handschrift. Dein Tempo.</h2>
+          <p>Richte deine persönliche Handschrift einmal ein und verwandle Texte, Arbeitsblätter und Notizen in dein eigenes Schriftbild.</p>
+        </div>
+        <div class="welcome-benefits">
+          <div><i data-lucide="pen-tool"></i><span><strong>Einfach einrichten</strong><small>Zeichen aufnehmen und direkt loslegen</small></span></div>
+          <div><i data-lucide="bot"></i><span><strong>Mit uMate lernen</strong><small>Arbeitsblätter lösen und besser verstehen</small></span></div>
+          <div><i data-lucide="cloud-sync"></i><span><strong>Geräteübergreifend</strong><small>Mit einem Konto alles synchron halten</small></span></div>
+        </div>
+      </section>
+      <section class="welcome-actions">
+        <div class="welcome-action-heading">
+          <span class="welcome-kicker">Loslegen</span>
+          <h3>Konto verbinden</h3>
+          <p>Synchronisiere deine Handschrift und Einstellungen auf allen deinen Geräten.</p>
+        </div>
+        <button class="welcome-account-btn" onclick="welcomeSignIn()"><i data-lucide="cloud-sync" aria-hidden="true"></i>Konto verbinden</button>
+        <div class="welcome-transfer-note">
+          <div class="welcome-transfer-brands" aria-label="MagicWrite zu uWrite">
+            <span>MagicWrite</span>
+            <i data-lucide="arrow-right" aria-hidden="true"></i>
+            <strong>uWrite</strong>
+          </div>
+          <strong>Schon bei MagicWrite?</strong>
+          <p>Übertrage deine Daten direkt nach der Anmeldung zu uWrite.</p>
+          <button class="welcome-transfer-btn" type="button" onclick="welcomeMagicWriteTransfer()"><i data-lucide="arrow-right-left" aria-hidden="true"></i>MagicWrite-Daten übertragen</button>
+        </div>
+      </section>
     `;
   }
   if(btnNext) btnNext.textContent='Kurzführung starten';
@@ -670,6 +690,21 @@ function welcomeSignIn(){
   }, modalTransitionDelay);
 }
 
+function welcomeMagicWriteTransfer(){
+  const m=document.getElementById('tutorial-modal');
+  if(_guidedTourFinishing||(_guidedTourBackgroundLocked&&_guidedTourLockSurface!==m)) return;
+  if(m) m.classList.remove('open');
+  _guidedTourFinishing=true;
+  window.setTimeout(()=>{
+    _unbindGuidedTourInteractionHandlers();
+    _setGuidedTourBackgroundLocked(false);
+    _guidedTourFinishing=false;
+    _guidedTourPreviousFocus=null;
+    localStorage.setItem('mw-tutorial-done','1');
+    window.openMagicWriteMigration?.();
+  },modalTransitionDelay);
+}
+
 // ═══════════════════════════════════════════════════════════
 // INIT
 // ═══════════════════════════════════════════════════════════
@@ -930,6 +965,7 @@ window.openExpress = openExpress;
 window.openFormatPicker = openFormatPicker;
 window.openLoginModal = openLoginModal;
 window.welcomeSignIn = welcomeSignIn;
+window.welcomeMagicWriteTransfer = welcomeMagicWriteTransfer;
 window.openPageExportModal = openPageExportModal;
 window.openSettings = openSettings;
 window.prevChar = prevChar;
