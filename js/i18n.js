@@ -487,6 +487,8 @@ const en = {
   'Willkommen bei uWrite': 'Welcome to uWrite',
   'Jetzt starten': 'Start now',
   'Kurzführung starten': 'Start quick tour',
+  'Alles entdecken': 'Explore everything',
+  'Starte eine kurze geführte Tour durch uWrite und sieh dir die wichtigsten Funktionen in Aktion an.': 'Start a short guided tour of uWrite and see the key features in action.',
   'Tour beenden': 'End tour',
   'DEIN TEXT. DEINE HANDSCHRIFT.': 'YOUR TEXT. YOUR HANDWRITING.',
   'Schreiben, als wärst du\'s.': 'Write as if you were yourself.',

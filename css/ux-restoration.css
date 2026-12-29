@@ -1429,11 +1429,64 @@
 .welcome-action-heading h3 { margin:8px 0 0; color:var(--ink); font-size:22px; }
 .welcome-action-heading p { margin:8px 0 0; color:var(--ink-soft); font-size:13px; line-height:1.55; }
 .welcome-actions .welcome-account-btn { width:100%; }
+.welcome-tour-option {
+  display:grid;
+  grid-template-columns:38px minmax(0,1fr);
+  gap:10px 12px;
+  padding:15px;
+  border:1px solid var(--ui-border);
+  border-radius:14px;
+  background:var(--paper-warm);
+}
+.welcome-tour-icon {
+  display:grid;
+  width:38px;
+  height:38px;
+  place-items:center;
+  border-radius:11px;
+  background:var(--accent-lt);
+  color:var(--accent);
+}
+.welcome-tour-icon svg { width:19px; height:19px; }
+.welcome-tour-copy { min-width:0; }
+.welcome-tour-copy strong { display:block; color:var(--ink); font-size:12px; }
+.welcome-tour-copy p { margin:4px 0 0; color:var(--ink-soft); font-size:11px; line-height:1.45; }
+.welcome-tour-btn {
+  grid-column:1/-1;
+  display:flex;
+  width:100%;
+  min-height:38px;
+  align-items:center;
+  justify-content:center;
+  gap:7px;
+  border:0;
+  border-radius:9px;
+  background:var(--brand-gradient);
+  color:#fff;
+  font:600 11px -apple-system,'SF Pro Text',sans-serif;
+  cursor:pointer;
+  box-shadow:0 5px 14px rgba(0,139,253,.16);
+}
+.welcome-tour-btn svg { width:15px; height:15px; }
+.welcome-skip-link {
+  align-self:center;
+  margin-top:2px;
+  padding:2px 4px;
+  border:0;
+  background:transparent;
+  color:var(--ink-soft);
+  font:400 10px -apple-system,'SF Pro Text',sans-serif;
+  text-decoration:underline;
+  text-underline-offset:2px;
+  cursor:pointer;
+  opacity:.72;
+}
+.welcome-skip-link:hover { color:var(--ink); opacity:1; }
 .welcome-transfer-note {
   display:flex;
   flex-direction:column;
   gap:7px;
-  margin-top:22px;
+  margin-top:4px;
   padding:16px;
   border:1px solid var(--ui-border);
   border-radius:14px;
@@ -1450,6 +1503,7 @@
   color:var(--ink-soft);
   font-size:11px;
 }
+.welcome-transfer-brands img { width:18px; height:18px; object-fit:contain; }
 .welcome-transfer-brands svg { width:14px; height:14px; color:var(--accent); }
 .welcome-transfer-brands strong { color:var(--ink); }
 .welcome-transfer-btn {
@@ -1468,14 +1522,6 @@
   cursor:pointer;
 }
 .welcome-transfer-btn svg { width:15px;height:15px; }
-.welcome-navigation {
-  grid-column:2;
-  padding:0 40px 26px;
-  background:var(--paper);
-}
-.welcome-navigation .welcome-skip { order:1; }
-.welcome-navigation #tut-btn-next { order:2; min-width:0; flex:1; }
-
 @keyframes brand-old-arrive { from { opacity: 0; transform: translateY(8px) scale(.9); } 55% { opacity: 1; transform: translateY(-2px) scale(1.03); } to { opacity: .68; transform: translateY(0) scale(1); } }
 @keyframes brand-new-arrive { from { opacity: 0; transform: translateY(7px) scale(.94); } 65% { opacity: 1; transform: translateY(-1px) scale(1.02); } to { opacity: 1; transform: none; } }
 @keyframes brand-arrow-arrive { from { opacity: 0; transform: translateX(-6px); } to { opacity: 1; transform: none; } }
@@ -1739,21 +1785,7 @@ button:not(:disabled):active { transform: scale(.985); transition-duration: .09s
   overflow: hidden;
 }
 .welcome-promo::before {
-  content:"";
-  position:absolute;
-  z-index:0;
-  right:-28px;
-  bottom:-18px;
-  width:340px;
-  height:340px;
-  background-image:var(--welcome-logo);
-  background-position:center;
-  background-repeat:no-repeat;
-  background-size:contain;
-  opacity:.12;
-  filter:saturate(1.25);
-  pointer-events:none;
-  transform:rotate(-10deg);
+  content:none;
 }
 .welcome-promo>* {
   position:relative;

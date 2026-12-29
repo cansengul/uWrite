@@ -388,7 +388,7 @@ async function saveStroke(){
   const ch=curCustomIdx>=0?customChars[curCustomIdx]:CHARS[charIdx];
   if(!ch){showToast('Bitte zuerst ein Zeichen auswählen');return;}
   // Enforce storage limit (only when logged in — local storage is unlimited)
-  if(fbUser && !store.has(ch) && store.toJSON().length >= MAX_GLYPH_BYTES * 0.97){
+  if(fbUser && !store.has(ch) && (window.getCompressedGlyphDataSize?.(store.g)||0) >= MAX_GLYPH_BYTES * 0.97){
     document.getElementById('limit-modal').classList.add('open');
     if(window.lucide) lucide.createIcons();
     return;
@@ -585,7 +585,7 @@ async function exCommit(){
   if(exStrokes.length>0){
     const ch = CHARS[exCharIdx];
     // Enforce storage limit (only when logged in — local storage is unlimited)
-    if(fbUser && !store.has(ch) && store.toJSON().length >= MAX_GLYPH_BYTES * 0.97){
+    if(fbUser && !store.has(ch) && (window.getCompressedGlyphDataSize?.(store.g)||0) >= MAX_GLYPH_BYTES * 0.97){
       document.getElementById('limit-modal').classList.add('open');
       if(window.lucide) lucide.createIcons();
       exAdvance(); // skip this char instead of blocking the scan

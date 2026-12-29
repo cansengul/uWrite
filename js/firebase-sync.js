@@ -810,6 +810,13 @@ function scheduleSync(){
   syncTimer = setTimeout(pushToFirebase, 1500);
 }
 
+function getCompressedGlyphDataSize(glyphs){
+  return Object.entries(glyphs||{}).reduce((bytes,[character,variants])=>{
+    const encoded=encodeGlyphVariants(variants);
+    return bytes+new TextEncoder().encode(JSON.stringify(character)+JSON.stringify(encoded)).byteLength;
+  },0);
+}
+
 // Called when the user adds/removes a variant in the Einrichten tab.
 // The local profile is saved first; the account upload runs immediately afterward.
 async function scheduleManualSync(characters){
@@ -865,10 +872,7 @@ async function pushToFirebase(){
       const variants=store.g[character];
       glyphPayloads.set(character,variants?encodeGlyphVariants(variants):null);
     }
-    const compressedGlyphDataSize=Object.entries(store.g||{}).reduce((bytes,[character,variants])=>{
-      const encoded=encodeGlyphVariants(variants);
-      return bytes+new TextEncoder().encode(JSON.stringify(character)+JSON.stringify(encoded)).byteLength;
-    },0);
+    const compressedGlyphDataSize=getCompressedGlyphDataSize(store.g);
     if(sending.glyphs&&compressedGlyphDataSize>MAX_GLYPH_BYTES){
       throw new Error('Das komprimierte Zeichenprofil überschreitet das Speicherlimit.');
     }
@@ -987,6 +991,7 @@ export const publicApi = {
   _flushAllSyncTimers,
   _showCountdownBadge,
   applyFirebaseData,
+  getCompressedGlyphDataSize,
   importLegacyProfile,
   loadFromFirebase,
   mergeCombine,

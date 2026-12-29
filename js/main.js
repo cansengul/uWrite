@@ -333,7 +333,7 @@ function _guidedTourFocusables(){
 function _focusGuidedTour(){
   const primary=_guidedTourLockSurface?.id==='guided-tour'
     ?document.getElementById('guided-tour-next')
-    :document.getElementById('tut-btn-next');
+    :document.getElementById('welcome-tour-btn');
   const focusables=_guidedTourFocusables();
   (primary&&focusables.includes(primary)?primary:focusables[0]||
     (_guidedTourLockSurface?.id==='guided-tour'?document.getElementById('guided-tour-card'):_guidedTourLockSurface))
@@ -371,8 +371,6 @@ function _restoreGuidedTourFocus(){
 
 function showTutorial(){
   const content=document.getElementById('tut-content');
-  const btnNext=document.getElementById('tut-btn-next');
-  const skip=document.querySelector('.welcome-skip');
   const logoSrc=document.querySelector('#app-header .logo-mark')?.src||'./icons/logo-mark.png';
   if(content){
     content.innerHTML=`
@@ -405,8 +403,20 @@ function showTutorial(){
           <p>Synchronisiere deine Handschrift und Einstellungen auf allen deinen Geräten.</p>
         </div>
         <button class="welcome-account-btn" onclick="welcomeSignIn()"><i data-lucide="cloud-sync" aria-hidden="true"></i>Konto verbinden</button>
+        <div class="welcome-tour-option">
+          <div class="welcome-tour-icon" aria-hidden="true"><i data-lucide="compass"></i></div>
+          <div class="welcome-tour-copy">
+            <strong>Alles entdecken</strong>
+            <p>Starte eine kurze geführte Tour durch uWrite und sieh dir die wichtigsten Funktionen in Aktion an.</p>
+          </div>
+          <button id="welcome-tour-btn" class="welcome-tour-btn" type="button" onclick="tutNext()">
+            Kurzführung starten
+            <i data-lucide="arrow-right" aria-hidden="true"></i>
+          </button>
+        </div>
         <div class="welcome-transfer-note">
           <div class="welcome-transfer-brands" aria-label="MagicWrite zu uWrite">
+            <img src="../icons/magicwrite-logo.png" alt="" aria-hidden="true">
             <span>MagicWrite</span>
             <i data-lucide="arrow-right" aria-hidden="true"></i>
             <strong>uWrite</strong>
@@ -415,11 +425,10 @@ function showTutorial(){
           <p>Übertrage deine Daten direkt nach der Anmeldung zu uWrite.</p>
           <button class="welcome-transfer-btn" type="button" onclick="welcomeMagicWriteTransfer()"><i data-lucide="arrow-right-left" aria-hidden="true"></i>MagicWrite-Daten übertragen</button>
         </div>
+        <button class="welcome-skip-link" type="button" onclick="tutSkip()">Überspringen</button>
       </section>
     `;
   }
-  if(btnNext) btnNext.textContent='Kurzführung starten';
-  if(skip) skip.textContent='Überspringen';
   if(window.lucide) lucide.createIcons();
   const m = document.getElementById('tutorial-modal');
   if(m){
