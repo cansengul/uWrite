@@ -391,6 +391,12 @@ function showTutorial(){
           <div><i data-lucide="bot"></i><span><strong>Mit uMate lernen</strong><small>Arbeitsblätter lösen und besser verstehen</small></span></div>
           <div><i data-lucide="cloud-sync"></i><span><strong>Geräteübergreifend</strong><small>Mit einem Konto alles synchron halten</small></span></div>
         </div>
+        <div class="welcome-illustration" aria-hidden="true">
+          <div class="welcome-illustration-page">
+            <span></span><span></span><span></span>
+            <i data-lucide="pen-line"></i>
+          </div>
+        </div>
       </section>
       <section class="welcome-actions">
         <div class="welcome-action-heading">
