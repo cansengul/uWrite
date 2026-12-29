@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="de" data-theme="auto">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#EAF3F8" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#171E27" media="(prefers-color-scheme: dark)">
+  <meta name="color-scheme" content="light dark">
+  <meta name="referrer" content="no-referrer">
+  <title>Dein persönliches Angebot · uWrite</title>
+  <style>
+    html { background: #f4f7fc; }
+    html[data-theme="dark"] { background: #111924; color-scheme: dark; }
+    @media (prefers-color-scheme: dark) {
+      html[data-theme="auto"] { background: #111924; color-scheme: dark; }
+    }
+  </style>
+  <script>
+    (function () {
+      var theme = 'auto';
+      try {
+        theme = localStorage.getItem('mw-theme') || 'auto';
+      } catch (_) {
+        theme = 'auto';
+      }
+      if (['light', 'dark', 'auto'].indexOf(theme) === -1) theme = 'auto';
+      var isDark = theme === 'dark' ||
+        (theme === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      document.documentElement.dataset.theme = theme;
+      document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
+      document.documentElement.style.backgroundColor = isDark ? '#111924' : '#f4f7fc';
+      var color = isDark ? '#171E27' : '#EAF3F8';
+      document.querySelectorAll('meta[name="theme-color"]').forEach(function (meta) {
+        meta.removeAttribute('media');
+        meta.setAttribute('content', color);
+      });
+    })();
+  </script>
+  <link rel="icon" href="/icons/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/Upgrade/upgrade.css">
+  <script type="module" src="/Upgrade/upgrade.js"></script>
+</head>
+<body>
+  <main class="upgrade-shell">
+    <section class="offer-panel" aria-labelledby="page-title">
+      <div class="offer-mate-brand">
+        <img src="/icons/umate_logo.png" width="34" height="34" alt="">
+        <span>uMate</span>
+      </div>
+      <div class="offer-account" id="offer-account" hidden>
+        <span class="offer-avatar" id="offer-avatar" aria-hidden="true"></span>
+        <img class="offer-avatar-image" id="offer-avatar-image" alt="" referrerpolicy="no-referrer" hidden>
+        <span class="offer-account-name" id="offer-account-name"></span>
+      </div>
+      <h1 id="page-title">Dein Angebot</h1>
+      <p class="intro" id="intro">Dein persönliches Angebot wird sicher geladen …</p>
+      <div id="offer-content" aria-live="polite">
+        <div class="loading-indicator" aria-label="Lädt"></div>
+      </div>
+      <p id="page-message" class="page-message" role="status" hidden></p>
+      <dialog id="offer-confirmation" class="confirmation-dialog" aria-labelledby="offer-confirmation-title">
+        <form method="dialog">
+          <h2 id="offer-confirmation-title"></h2>
+          <p id="offer-confirmation-message"></p>
+          <div class="confirmation-actions">
+            <button id="offer-confirmation-cancel" class="confirmation-cancel" type="button"></button>
+            <button id="offer-confirmation-submit" class="request-button" type="button"></button>
+          </div>
+        </form>
+      </dialog>
+    </section>
+    <footer>
+      <a href="/app">Zur uWrite-App</a>
+      <span>Dieser persönliche Link zeigt nur dein Angebot.</span>
+    </footer>
+  </main>
+</body>
+</html>
