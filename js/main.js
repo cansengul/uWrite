@@ -376,7 +376,7 @@ function showTutorial(){
   const logoSrc=document.querySelector('#app-header .logo-mark')?.src||'./icons/logo-mark.png';
   if(content){
     content.innerHTML=`
-      <section class="welcome-promo">
+      <section class="welcome-promo" style="--welcome-logo:url('${logoSrc}')">
         <div class="welcome-brand">
           <img src="${logoSrc}" alt="">
           <span>uWrite</span>

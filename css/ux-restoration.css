@@ -1328,7 +1328,7 @@
   width:min(880px,94vw);
   max-width:880px;
   display:grid;
-  grid-template-columns:minmax(0,1fr);
+  grid-template-columns:repeat(2,minmax(0,1fr));
   gap:0;
   padding:0;
   overflow:hidden;
@@ -1336,6 +1336,7 @@
   border-color:var(--glass-edge) !important;
 }
 .welcome-card .welcome-content {
+  grid-column:1/-1;
   min-height:0;
   display:grid;
   grid-template-columns:minmax(340px,.86fr) minmax(390px,1.14fr);
@@ -1736,6 +1737,27 @@ button:not(:disabled):active { transform: scale(.985); transition-duration: .09s
   box-sizing: border-box;
   min-height: 0;
   overflow: hidden;
+}
+.welcome-promo::before {
+  content:"";
+  position:absolute;
+  z-index:0;
+  right:-28px;
+  bottom:-18px;
+  width:340px;
+  height:340px;
+  background-image:var(--welcome-logo);
+  background-position:center;
+  background-repeat:no-repeat;
+  background-size:contain;
+  opacity:.12;
+  filter:saturate(1.25);
+  pointer-events:none;
+  transform:rotate(-10deg);
+}
+.welcome-promo>* {
+  position:relative;
+  z-index:1;
 }
 @supports (height: 100dvh) {
   .text-bar.is-fullscreen {
