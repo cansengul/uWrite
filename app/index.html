@@ -1245,6 +1245,18 @@ Retrieved 2026-07-13, License - CC BY-SA 4.0
       <button class="smodal-btn" type="button" onclick="closeSettings();showInstallNudge(true)">
         <i data-lucide="smartphone" style="width:13px;height:13px"></i>App installieren
       </button>
+      <div class="settings-divider" style="height:1px;background:var(--ui-border);margin:14px 0"></div>
+      <div class="smodal-sec-title">Daten zwischen Safari und PWA übertragen</div>
+      <p class="settings-explanation">iOS nutzt getrennte Speicher für Safari und die installierte PWA. Eine automatische Übertragung ist daher nicht möglich. Erstelle in Safari zuerst ein Backup und importiere es in der installierten App.</p>
+      <div class="smodal-row">
+        <button class="smodal-btn" type="button" onclick="exportAppBackup()">
+          <i data-lucide="download" style="width:13px;height:13px"></i>Daten sichern
+        </button>
+        <label class="smodal-btn" style="cursor:pointer">
+          <i data-lucide="upload" style="width:13px;height:13px"></i>Daten importieren
+          <input type="file" accept=".json,application/json" onchange="importAppBackup(event)" style="display:none">
+        </label>
+      </div>
     </div>
 
     <div class="smodal-sec settings-category" data-settings-page="document">

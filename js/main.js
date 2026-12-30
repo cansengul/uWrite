@@ -7,10 +7,95 @@ import * as account from './account.js';
 import * as accountPlans from './account-plans.js';
 import * as goodnotesExport from './goodnotes-export.js';
 import {initializeAppUpdates} from './app-updates.js';
-import {isMobileFileShareAvailable} from './export-share.js';
+import {isMobileFileShareAvailable,tryShareBlob} from './export-share.js';
 
 Object.assign(window, glyphEngine.publicApi, settings.publicApi, documentModule.publicApi, glyphInput.publicApi, firebaseSync.publicApi, account.publicApi, accountPlans.publicApi, goodnotesExport.publicApi);
 initializeAppUpdates();
+
+const APP_BACKUP_VERSION=1;
+const APP_BACKUP_LOCAL_PREFIXES=['mw-','uwrite-'];
+const APP_BACKUP_EXCLUDED_KEYS=new Set([
+  'mw-auth-profile',
+  'uwrite-header-plan'
+]);
+
+function createAppBackup(){
+  const localData={};
+  for(let index=0;index<localStorage.length;index++){
+    const key=localStorage.key(index);
+    if(!key||APP_BACKUP_EXCLUDED_KEYS.has(key)) continue;
+    if(!APP_BACKUP_LOCAL_PREFIXES.some(prefix=>key.startsWith(prefix))) continue;
+    localData[key]=localStorage.getItem(key);
+  }
+  const settingsCookie=document.cookie.split(';').map(value=>value.trim())
+    .find(value=>value.startsWith('mw-settings='));
+  return {
+    app:'uWrite',
+    version:APP_BACKUP_VERSION,
+    createdAt:new Date().toISOString(),
+    localData,
+    settingsCookie:settingsCookie||null
+  };
+}
+
+async function exportAppBackup(){
+  const backup=createAppBackup();
+  const blob=new Blob([JSON.stringify(backup,null,2)],{type:'application/json'});
+  const filename=`uWrite_Datenuebertragung_${new Date().toISOString().slice(0,10)}.json`;
+  const shared=await tryShareBlob(blob,filename,'application/json');
+  if(shared==='cancelled') return;
+  if(shared==='shared'){
+    showToast('Datenbackup zum Übertragen bereitgestellt');
+    return;
+  }
+  const url=URL.createObjectURL(blob);
+  const link=document.createElement('a');
+  link.href=url;
+  link.download=filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+  showToast('Datenbackup wurde heruntergeladen');
+}
+
+async function importAppBackup(event){
+  const file=event?.target?.files?.[0];
+  event?.target&& (event.target.value='');
+  if(!file) return;
+  try{
+    const backup=JSON.parse(await file.text());
+    if(backup?.app!=='uWrite'||backup?.version!==APP_BACKUP_VERSION||
+       !backup?.localData||typeof backup.localData!=='object'){
+      throw new Error('Ungültiges uWrite-Datenbackup.');
+    }
+    const keys=Object.keys(backup.localData);
+    if(!keys.length&&!backup.settingsCookie){
+      throw new Error('Das Backup enthält keine übertragbaren uWrite-Daten.');
+    }
+    const confirmed=window.confirm(
+      'Das Backup enthält lokale uWrite-Daten. Bestehende lokale Daten in dieser App werden damit überschrieben. Fortfahren?'
+    );
+    if(!confirmed) return;
+    for(const key of keys){
+      if(!APP_BACKUP_LOCAL_PREFIXES.some(prefix=>key.startsWith(prefix))||
+         APP_BACKUP_EXCLUDED_KEYS.has(key)) continue;
+      const value=backup.localData[key];
+      if(typeof value==='string') localStorage.setItem(key,value);
+    }
+    if(typeof backup.settingsCookie==='string'&&backup.settingsCookie.startsWith('mw-settings=')){
+      document.cookie=backup.settingsCookie+';path=/;SameSite=Lax';
+    }
+    showToast('Daten übernommen. uWrite wird neu geladen…');
+    setTimeout(()=>window.location.reload(),700);
+  }catch(error){
+    console.error('uWrite: Datenbackup konnte nicht importiert werden.',error);
+    showToast(error?.message||'Datenbackup konnte nicht importiert werden.');
+  }
+}
+
+window.exportAppBackup=exportAppBackup;
+window.importAppBackup=importAppBackup;
 
 const modalTransitionDelay=window.matchMedia('(prefers-reduced-motion: reduce)').matches?1:380;
 

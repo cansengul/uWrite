@@ -5,6 +5,11 @@ User-visible changes to uWrite.
 ## [Unreleased]
 
 
+## [1.9.1] - 2026-12-30
+
+### Fixed
+- Add a Safari/PWA data backup and import flow for iOS, where Safari and installed app storage cannot be shared automatically.
+
 ## [1.9.0] - 2026-12-30
 
 ### Changed

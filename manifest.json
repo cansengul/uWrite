@@ -1,7 +1,7 @@
 {
   "name": "uWrite",
   "short_name": "uWrite",
-  "version": "1.9.0",
+  "version": "1.9.1",
   "description": "uWrite – digitales Notizbuch im GoodNotes-Stil",
   "start_url": "./app/",
   "scope": "./app/",
