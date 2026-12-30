@@ -419,6 +419,7 @@
   cursor: pointer;
   transition: background var(--tr),border-color var(--tr),transform var(--tr);
 }
+.settings-category-link[hidden] { display: none !important; }
 .settings-category-link:hover { border-color: rgba(0,139,253,0.32); background: var(--accent-lt); transform: translateY(-1px); }
 .settings-category-link>span:nth-child(2) { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 3px; }
 .settings-category-link strong { font-size: 14px; font-weight: 600; }
@@ -1543,13 +1544,78 @@
   width: min(340px,calc(100vw - 28px));
   max-height: calc(100dvh - env(safe-area-inset-top) - 24px);
   margin-top: 52px;
-  padding: 22px 20px 18px;
+  padding: 24px 20px 18px;
   overflow: auto;
   border: 1px solid var(--glass-edge);
   background: var(--glass-reflection),var(--glass-bg-strong);
+  border-radius: 24px;
+  box-shadow: 0 22px 68px rgba(0,0,0,.3),var(--shadow-lg);
   pointer-events: auto;
   animation: install-popover-in .46s cubic-bezier(.18,.82,.22,1) both;
 }
+#pwa-install-modal .pwa-card {
+  gap: 13px;
+  border: 1px solid var(--glass-edge);
+  border-radius: 24px;
+  background: var(--glass-reflection),var(--glass-bg-strong);
+}
+#pwa-install-modal .login-title {
+  font-size: 20px;
+  letter-spacing: -.035em;
+}
+#pwa-install-modal .pwa-benefits {
+  gap: 7px;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+#pwa-install-modal .pwa-benefit-row {
+  gap: 10px;
+  font-size: 12px;
+}
+#pwa-install-modal .pwa-benefit-icon {
+  width: 20px;
+  height: 20px;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink-soft);
+}
+#pwa-install-modal .pwa-step-num {
+  border: 1px solid color-mix(in srgb,var(--ink-soft) 55%,transparent);
+  background: transparent;
+  color: var(--ink-soft);
+  box-shadow: none;
+}
+#pwa-install-modal .pwa-ios-illustration {
+  display: block;
+  width: min(100%,360px);
+  height: auto;
+  margin: 6px auto 14px;
+}
+#pwa-install-modal .pwa-ios-hit-ring {
+  fill: rgba(45,127,240,.12);
+  stroke: #2d7ff0;
+  stroke-width: 1.8;
+}
+#pwa-install-modal .pwa-ios-step-dot {
+  fill: var(--paper-warm);
+  stroke: var(--ink-soft);
+  stroke-width: 1.4;
+}
+#pwa-install-modal .pwa-ios-step-label { fill: var(--ink-soft); }
+#pwa-install-modal .pwa-ios-phone-target,
+#pwa-install-modal .pwa-ios-ipad-target { display: none; }
+#pwa-install-modal.ios-install-phone .pwa-ios-phone-target,
+#pwa-install-modal.ios-install-ipad .pwa-ios-ipad-target { display: inline; }
+#pwa-ios-panel .pwa-steps { gap: 10px; }
+#pwa-ios-panel .pwa-step {
+  color: var(--ink-soft);
+  font-size: 12px;
+  opacity: .84;
+}
+#pwa-ios-panel .pwa-step strong { color: inherit; }
+#pwa-ios-panel .pwa-step svg { opacity: .72; }
 .pwa-share-pointer {
   position: absolute;
   top: max(5px,env(safe-area-inset-top));
@@ -1569,6 +1635,26 @@
 }
 .pwa-share-pointer { display: none; }
 #pwa-install-modal.ios-install-tip .pwa-share-pointer { display: grid; }
+#pwa-install-modal.ios-install-tip.ios-install-phone {
+  align-items: flex-end;
+  justify-content: center;
+  padding: max(14px,env(safe-area-inset-top)) 14px max(82px,calc(env(safe-area-inset-bottom) + 72px));
+}
+#pwa-install-modal.ios-install-tip.ios-install-phone .pwa-card {
+  width: min(420px,calc(100vw - 28px));
+  max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 100px);
+  margin: 0;
+}
+#pwa-install-modal.ios-install-tip.ios-install-phone .pwa-share-pointer {
+  top: auto;
+  right: auto;
+  bottom: max(18px,calc(env(safe-area-inset-bottom) + 24px));
+  left: 50%;
+  margin-left: -17px;
+}
+#pwa-install-modal.ios-install-tip.ios-install-phone .pwa-share-pointer svg {
+  transform: rotate(135deg);
+}
 .pwa-share-pointer svg { width: 19px; height: 19px; }
 @keyframes install-popover-in { from { opacity: 0; transform: translateY(-10px) scale(.98); } to { opacity: 1; transform: none; } }
 @keyframes share-pointer-in { from { opacity: 0; transform: translate(5px,5px) scale(.75); } to { opacity: 1; transform: none; } }
@@ -5499,4 +5585,12 @@ a.account-plan-email:focus-visible {
 }
 .empty-glyph-tutorial-icon svg { width:21px;height:21px; }
 .empty-glyph-tutorial-content .glass-dialog-actions { margin-top:3px; }
+.realistic-write-prompt-content { gap:10px; padding:24px 24px 18px; }
+.realistic-write-prompt-copy { width:100%; }
+.realistic-write-prompt-copy .early-access-badge { display:inline-flex; margin-bottom:8px; }
+#realistic-write-prompt { max-height:calc(100vh - 24px); overflow-y:auto; }
+@media (max-height:500px) {
+  .realistic-write-prompt-content { gap:8px; padding:16px 18px 14px; }
+  .realistic-write-prompt-content .glass-dialog-actions { margin-top:0; }
+}
 

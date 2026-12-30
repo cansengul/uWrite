@@ -954,7 +954,7 @@ function loadSettings(){
     if(s.fs  != null){setEl('fs-sl',s.fs);  const lbl=document.getElementById('fs-val'); if(lbl)lbl.textContent=s.fs;}
     const realisticEnabled=s.realisticHandwriting!=null
       ?!!s.realisticHandwriting
-      :s.jit!=null?parseFloat(s.jit)>0:true;
+      :s.jit!=null?parseFloat(s.jit)>0:false;
     setEl('jit-sl',realisticEnabled?'1':'0');
     const realisticLabel=document.getElementById('jit-val');
     if(realisticLabel)realisticLabel.textContent=realisticEnabled?'1.0':'0.0';
@@ -1017,7 +1017,7 @@ const LAYOUT_DEFAULTS={
   'lh-sl': {value:'1.6',  label:'lh-val',  fmt:v=>parseFloat(v).toFixed(2)},
   'sw-sl': {get value(){return String(STROKE_DEFAULTS.presets[getPenState().stroke.active]);}, label:'sw-val',  fmt:v=>parseFloat(v).toFixed(2)},
   'fs-sl': {value:'32',   label:'fs-val',  fmt:v=>v},
-  'jit-sl':{value:'1.0',  label:'jit-val', fmt:v=>parseFloat(v).toFixed(1)},
+  'jit-sl':{value:'0.0',  label:'jit-val', fmt:v=>parseFloat(v).toFixed(1)},
   'ink-col':{value:'#000000'}
 };
 const SLIDER_RANGES={
@@ -1326,7 +1326,7 @@ if(systemColorScheme.addEventListener){
 
 // ── SETTINGS MODAL ──
 function showSettingsPage(page='home',animate=true){
-  const pages={home:'Einstellungen',general:'Allgemein',updates:'Aktualisierung',document:'Dokument',account:'Konto',plans:'Tarife',transfer:'Übertragen',support:'Support'};
+  const pages={home:'Einstellungen',general:'Allgemein',updates:'Aktualisierung',pwa:'App installieren',document:'Dokument',account:'Konto',plans:'Tarife',transfer:'Übertragen',support:'Support'};
   if(!Object.prototype.hasOwnProperty.call(pages,page)) page='home';
   const inner=document.querySelector('#settings-modal .smodal-inner');
   if(inner){
@@ -1397,6 +1397,7 @@ function closeSettings(suppressTransferDismiss=false){
     window.dismissMagicWriteTransferIntent?.();
   }
   document.getElementById('settings-modal').classList.remove('open');
+  if(window._installPromptPending) setTimeout(()=>window.showInstallNudge?.(),0);
 }
 
 async function copySupportEmail(){

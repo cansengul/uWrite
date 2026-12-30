@@ -542,6 +542,7 @@ function initFirebase(){
         if(['approved','transferring'].includes(transferState?.stage)&&transferState.targetUid&&transferState.targetUid!==fbAuth.currentUser?.uid){
           showToast('Die MagicWrite-E-Mail ist bestätigt, aber für ein anderes uWrite-Konto. Melde dich mit diesem Konto an, um fortzufahren.');
         }
+        window.maybeShowRealisticWritePrompt?.();
       } else {
         stopEmailVerificationPolling();
         unsubscribeFromFirebase();
@@ -553,6 +554,7 @@ function initFirebase(){
           openLoginModal();
         }
         window.maybeShowEmptyGlyphTutorial?.();
+        window.maybeShowRealisticWritePrompt?.();
       }
     });
     resumeMagicWriteEmailLink().catch(error=>{
@@ -961,6 +963,7 @@ function finishUWriteAuthentication(){
     magicWriteTransferIntentOpenedUid=fbAuth.currentUser.uid;
   }
   closeLoginModal();
+  window.completeWelcomeAfterSignIn?.();
   if(shouldOpenTransfer) setTimeout(openMagicWriteMigration,0);
 }
 function closeLoginModal(){
@@ -1859,6 +1862,7 @@ Object.assign(window,{
   resumeAccountPasswordResetCooldown,
   doChangePassword
 });
+Object.defineProperty(window,'firebaseAuthStateResolved',{configurable:true,get:()=>authStateResolved});
 
 export const publicApi = {
   checkVerificationAndLoad,

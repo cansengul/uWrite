@@ -18,7 +18,7 @@ class RNG {
     return m+Math.sqrt(-2*Math.log(u1))*Math.cos(2*Math.PI*u2)*sd;
   }
 }
-const REALISTIC_VARIANT_COUNT=16;
+const REALISTIC_VARIANT_COUNT=32;
 
 // ═══════════════════════════════════════════════════════════
 // NORMALIZER
@@ -308,7 +308,7 @@ class RenderEngine {
       fontSize:52,lineHeight:1.6,
       letterSpacing:0.70,wordSpacing:2.0,
       marginL:72,marginT:66,marginR:32,marginB:60,
-      jitter:1.0,sideMarginVariation:0,inkColor:'#000000',conn:'none',strokeWidth:1.0,alignBaseline:false,
+      jitter:0,sideMarginVariation:0,inkColor:'#000000',conn:'none',strokeWidth:1.0,alignBaseline:false,
       pen:{type:'ballpoint',pressure:0,sharpness:0,stabilization:0.35}
     };
   }
@@ -417,18 +417,37 @@ class RenderEngine {
   }
 
   _createRealisticVariant(glyph,variantIndex,variationScale){
-    const shapeRng=new RNG((variantIndex+1)*83492791);
-    const widthScale=1+shapeRng.range(-0.035,0.035)*variationScale;
-    const heightScale=1+shapeRng.range(-0.03,0.03)*variationScale;
-    const slant=shapeRng.range(-0.035,0.035)*variationScale;
+    let glyphSeed=2166136261;
+    let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+    for(const stroke of glyph.strokes){
+      glyphSeed=Math.imul(glyphSeed^stroke.length,16777619);
+      for(const point of stroke){
+        glyphSeed=Math.imul(glyphSeed^Math.round(point.x*16),16777619);
+        glyphSeed=Math.imul(glyphSeed^Math.round(point.y*16),16777619);
+        minX=Math.min(minX,point.x);
+        minY=Math.min(minY,point.y);
+        maxX=Math.max(maxX,point.x);
+        maxY=Math.max(maxY,point.y);
+      }
+    }
+    glyphSeed>>>=0;
+    const shapeRng=new RNG(glyphSeed^Math.imul(variantIndex+1,83492791));
+    const widthScale=1+shapeRng.range(-0.16,0.16)*variationScale;
+    const heightScale=1+shapeRng.range(-0.10,0.10)*variationScale;
+    const slant=shapeRng.range(-0.15,0.15)*variationScale;
+    const glyphWidth=Number.isFinite(minX)?Math.max(1,maxX-minX):N.W;
+    const glyphHeight=Number.isFinite(minY)?Math.max(1,maxY-minY):N.H;
     return {
       aw:glyph.aw,
       strokes:glyph.strokes.map((stroke,strokeIndex)=>{
-        const rng=new RNG((variantIndex+1)*73856093^(strokeIndex+1)*19349663);
+        const rng=new RNG(
+          glyphSeed^Math.imul(variantIndex+1,73856093)^Math.imul(strokeIndex+1,19349663)
+        );
         const phaseX=rng.range(0,Math.PI*2);
         const phaseY=rng.range(0,Math.PI*2);
-        const amplitudeX=rng.range(5.5,7.5)*variationScale;
-        const amplitudeY=rng.range(4,5.5)*variationScale;
+        const amplitudeX=rng.range(0.06,0.12)*glyphWidth*variationScale;
+        const amplitudeY=rng.range(0.03,0.06)*glyphHeight*variationScale;
+        const strokeSlant=rng.range(-0.035,0.035)*variationScale;
         return stroke.map((point,pointIndex)=>{
           const progress=stroke.length>1?pointIndex/(stroke.length-1):0;
           const envelope=Math.sin(progress*Math.PI);
@@ -439,8 +458,9 @@ class RenderEngine {
           const yFromBaseline=point.y-N.BL;
           return {
             ...point,
-            x:Math.max(0,Math.min(100,50+(point.x-50)*widthScale+yFromBaseline*slant+amplitudeX*envelope*waveX)),
-            y:N.BL+yFromBaseline*heightScale+amplitudeY*envelope*waveY
+            x:Math.max(0,Math.min(100,50+(point.x-50)*widthScale+yFromBaseline*(slant+strokeSlant)+amplitudeX*envelope*waveX)),
+            y:N.BL+yFromBaseline*heightScale
+              +amplitudeY*envelope*waveY*Math.min(1,Math.abs(yFromBaseline)/20)
           };
         });
       })
@@ -450,11 +470,11 @@ class RenderEngine {
   _jit(){
     const m=this.cfg.jitter;
     return{
-      rot: this.cfg.alignBaseline?0:this.rng.gauss(0,0.55)*(Math.PI/180)*m,
-      sx:  1+this.rng.gauss(0,0.007)*m,
-      sy:  1+this.rng.gauss(0,0.009)*m,
-      dy:  this.cfg.alignBaseline?0:this.rng.gauss(0,0.9)*m,
-      dx:  this.rng.gauss(0,0.25)*m
+      rot: this.cfg.alignBaseline?0:this.rng.gauss(0,0.8)*(Math.PI/180)*m,
+      sx:  1+this.rng.gauss(0,0.012)*m,
+      sy:  1+this.rng.gauss(0,0.014)*m,
+      dy:  this.cfg.alignBaseline?0:this.rng.gauss(0,1.4)*m,
+      dx:  this.rng.gauss(0,0.4)*m
     };
   }
 
@@ -1167,6 +1187,7 @@ async function doImport(){
     await window.scheduleManualSync?.(selected);
   }
   closeImportModal();
+  window.maybeShowRealisticWritePrompt?.();
   showToast(`${selected.length} Zeichen importiert ✓`);
 }
 

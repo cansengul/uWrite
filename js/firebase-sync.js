@@ -210,6 +210,7 @@ async function loadFromFirebase(){
   const userRef = fbDb.ref(`users/${uid}`);
   let profileLoadSucceeded=false;
   if(_dirty.glyphs&&!_dirtyGlyphKeys.size&&store.count()) markGlyphChanges(Object.keys(store.g||{}));
+  window.isRealisticWritePromptDismissed?.(uid);
   const pendingPreference = pendingUnknownPreference(uid);
   if(pendingPreference){
     unknownSymbolPref=pendingPreference;
@@ -384,7 +385,10 @@ async function loadFromFirebase(){
     setSyncStatus(err.message === 'timeout' ? 'offline' : 'error');
     console.error('Firebase Ladefehler:', err);
   }finally{
-    if(profileLoadSucceeded) window.maybeShowEmptyGlyphTutorial?.();
+    if(profileLoadSucceeded){
+      window.maybeShowEmptyGlyphTutorial?.();
+      window.maybeShowRealisticWritePrompt?.();
+    }
     if(fbUser?.uid===uid && pendingUnknownPreference(uid)){
       _dirty.prefs=true;
       scheduleSync();
@@ -731,7 +735,7 @@ function applyFirebaseData(data, isInitialLoad){
         }
         const initialRealisticEnabled=s.realisticHandwriting!=null
           ?!!s.realisticHandwriting
-          :s.jit!=null?parseFloat(s.jit)>0:true;
+          :s.jit!=null?parseFloat(s.jit)>0:false;
         setEl('jit-sl',initialRealisticEnabled?'1':'0');
         const realisticLabel=document.getElementById('jit-val');
         if(realisticLabel)realisticLabel.textContent=initialRealisticEnabled?'1.0':'0.0';
@@ -780,7 +784,7 @@ function applyFirebaseData(data, isInitialLoad){
         }
         const realisticEnabled=s.realisticHandwriting!=null
           ?!!s.realisticHandwriting
-          :s.jit!=null?parseFloat(s.jit)>0:true;
+          :s.jit!=null?parseFloat(s.jit)>0:false;
         const button=document.getElementById('realwrite-toolbar-btn');
         if(button){
           button.classList.toggle('is-disabled',!realisticEnabled);
@@ -813,6 +817,13 @@ function applyFirebaseData(data, isInitialLoad){
     try{
       if(data.preferences){
         const p = JSON.parse(data.preferences);
+        const promptDismissed=window.isRealisticWritePromptDismissed?.(fbUser?.uid);
+        if(p.realisticWritePromptDismissed===true){
+          window.setRealisticWritePromptDismissed?.(true,fbUser?.uid);
+        }else if(promptDismissed){
+          _dirty.prefs=true;
+          scheduleSync();
+        }
         const preferred=pendingUnknownPreference(fbUser?.uid)||p.unknownPref;
         if(['ask','ignore','scan'].includes(preferred)){
           unknownSymbolPref=preferred;
@@ -942,7 +953,8 @@ async function pushToFirebase(){
     if(sending.prefs){
       metadataChanges.preferences = JSON.stringify({
         unknownPref: unknownSymbolPref,
-        theme:       localStorage.getItem('mw-theme') || 'auto'
+        theme:       localStorage.getItem('mw-theme') || 'auto',
+        realisticWritePromptDismissed:window.isRealisticWritePromptDismissed?.(uid)===true
       });
     }
     const glyphChanges=glyphsToSend.map(character=>({

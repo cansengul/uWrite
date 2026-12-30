@@ -15,7 +15,7 @@ const PDFLIB_URL='https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js';
 let PAGE_W=607, PAGE_H=784; // GoodNotes Standard portrait default (455×588pt @ 96dpi)
 let pagesData=[], curPageIdx=0, currentLin='gn-lined';
 let showRedMargin=true;
-let realisticHandwriting=true;
+let realisticHandwriting=false;
 const PAPER_TEMPLATE_MODE_KEY='mw-paper-template-mode';
 
 function getPaperTemplateMode(){

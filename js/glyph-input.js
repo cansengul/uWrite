@@ -45,10 +45,128 @@ const store=new GlyphStore();
 const recorder=new Recorder('rec-cv');
 const engine=new RenderEngine(store);
 const EMPTY_GLYPH_TUTORIAL_KEY='uwrite-empty-glyph-tutorial-dismissed';
+const REALISTIC_WRITE_PROMPT_KEY='uwrite-realistic-write-prompt-dismissed';
 let emptyGlyphTutorialTimer=null;
+let realisticWritePromptTimer=null;
+
+function realisticWritePromptKey(uid=window.fbUser?.uid){
+  return `${REALISTIC_WRITE_PROMPT_KEY}:${uid||'local'}`;
+}
+
+function isRealisticWritePromptDismissed(uid=window.fbUser?.uid){
+  const key=realisticWritePromptKey(uid);
+  if(localStorage.getItem(key)==='1')return true;
+  const localKey=realisticWritePromptKey('local');
+  if(!uid||localStorage.getItem(localKey)!=='1')return false;
+  localStorage.setItem(key,'1');
+  localStorage.removeItem(localKey);
+  _dirty.prefs=true;
+  scheduleSync();
+  return true;
+}
+
+function setRealisticWritePromptDismissed(dismissed,uid=window.fbUser?.uid){
+  const key=realisticWritePromptKey(uid);
+  if(dismissed)localStorage.setItem(key,'1');
+  else localStorage.removeItem(key);
+}
+
+function saveRealisticWritePromptDecision(){
+  const uid=window.fbUser?.uid;
+  setRealisticWritePromptDismissed(true,uid);
+  if(uid){
+    _dirty.prefs=true;
+    scheduleSync();
+  }
+}
+
+function maybeShowRealisticWritePrompt(attempt=0){
+  const needsVariants=Object.values(store.g||{}).some(variants=>
+    Array.isArray(variants)&&variants.length>0&&variants.length<3
+  );
+  if(!needsVariants)return false;
+  if(isRealisticWritePromptDismissed())return false;
+  const slider=document.getElementById('jit-sl');
+  if(parseFloat(slider?.value||'0')>0){
+    saveRealisticWritePromptDecision();
+    return false;
+  }
+  if(window.fbReady&&window.firebaseAuthStateResolved===false){
+    if(attempt<60&&realisticWritePromptTimer===null){
+      realisticWritePromptTimer=window.setTimeout(()=>{
+        realisticWritePromptTimer=null;
+        maybeShowRealisticWritePrompt(attempt+1);
+      },1000);
+    }
+    return false;
+  }
+  const welcomeCompleted=['mw-tutorial-done','mw-tutorial-dismissed','mw-tutorial-declined']
+    .some(key=>localStorage.getItem(key)==='1');
+  if(!welcomeCompleted){
+    if(attempt<60&&realisticWritePromptTimer===null){
+      realisticWritePromptTimer=window.setTimeout(()=>{
+        realisticWritePromptTimer=null;
+        maybeShowRealisticWritePrompt(attempt+1);
+      },1000);
+    }
+    return false;
+  }
+  const dialog=document.getElementById('realistic-write-prompt');
+  if(!dialog||dialog.open)return false;
+  const anotherModalOpen=[...document.querySelectorAll('dialog[open]')].some(openDialog=>openDialog!==dialog)
+    ||['tutorial-modal','guided-tour','login-modal','merge-modal','verify-required-modal','pwa-install-modal'].some(id=>{
+      const element=document.getElementById(id);
+      return element&&(element.classList.contains('open')||(id==='guided-tour'&&!element.hidden));
+    });
+  if(anotherModalOpen){
+    if(attempt<60&&realisticWritePromptTimer===null){
+      realisticWritePromptTimer=window.setTimeout(()=>{
+        realisticWritePromptTimer=null;
+        maybeShowRealisticWritePrompt(attempt+1);
+      },1000);
+    }
+    return false;
+  }
+  if(realisticWritePromptTimer!==null){
+    clearTimeout(realisticWritePromptTimer);
+    realisticWritePromptTimer=null;
+  }
+  dialog.showModal();
+  if(window.lucide)lucide.createIcons();
+  return true;
+}
+
+function chooseRealisticWrite(enabled){
+  const dialog=document.getElementById('realistic-write-prompt');
+  if(!dialog?.open)return;
+  clearTimeout(realisticWritePromptTimer);
+  realisticWritePromptTimer=null;
+  if(typeof window.setRealisticHandwriting!=='function'){
+    throw new Error('Realistic Write kann nicht umgeschaltet werden.');
+  }
+  window.setRealisticHandwriting(enabled);
+  saveRealisticWritePromptDecision();
+  dialog.close();
+}
+
+function scheduleRealisticWritePrompt(){
+  window.setTimeout(maybeShowRealisticWritePrompt,250);
+}
+
+const realisticWritePromptDialog=document.getElementById('realistic-write-prompt');
+realisticWritePromptDialog?.addEventListener('cancel',event=>{
+  event.preventDefault();
+  chooseRealisticWrite(false);
+});
+realisticWritePromptDialog?.addEventListener('click',event=>{
+  if(event.target===realisticWritePromptDialog)chooseRealisticWrite(false);
+});
 
 function maybeShowEmptyGlyphTutorial(attempt=0){
   if(store.count()>0||localStorage.getItem(EMPTY_GLYPH_TUTORIAL_KEY)) return;
+  const welcomeCompleted=['mw-tutorial-done','mw-tutorial-dismissed','mw-tutorial-declined']
+    .some(key=>localStorage.getItem(key)==='1');
+  if(!welcomeCompleted) return;
   const dialog=document.getElementById('empty-glyph-tutorial');
   if(!dialog||dialog.open) return;
   const welcomeOpen=['tutorial-modal','guided-tour','login-modal','merge-modal','verify-required-modal','pwa-install-modal','migration-reward-dialog'].some(id=>{
@@ -75,6 +193,9 @@ function dismissEmptyGlyphTutorial(openSetup=false){
 }
 
 const emptyGlyphTutorialDialog=document.getElementById('empty-glyph-tutorial');
+emptyGlyphTutorialDialog?.addEventListener('close',()=>{
+  if(window._installPromptPending) window.setTimeout(()=>window.showInstallNudge?.(),0);
+});
 emptyGlyphTutorialDialog?.addEventListener('cancel',event=>{
   event.preventDefault();
   dismissEmptyGlyphTutorial();
@@ -410,6 +531,7 @@ function advanceScanQueue(){
     scanQueue=[];scanQueueIdx=-1;
     showToast('Alle Zeichen eingescannt ✓');
     schedRender();
+    scheduleRealisticWritePrompt();
     return;
   }
   const ch=scanQueue[scanQueueIdx];
@@ -448,6 +570,7 @@ async function saveStroke(){
     }
   } else {
     showToast(`„${ch}" gespeichert – ${varCount} Variante${varCount>1?'n':''}`);
+    scheduleRealisticWritePrompt();
   }
 }
 function clearRec(){recorder.clear()}
@@ -649,9 +772,10 @@ function exAdvance(){
 
 function exSaveNow(){ exCommit(); }
 
-function exSaveAndClose(){
-  if(exStrokes.length>0) exCommit();
-  closeExpress();
+async function exSaveAndClose(){
+  if(exStrokes.length>0) await exCommit();
+  if(exActive)closeExpress();
+  scheduleRealisticWritePrompt();
 }
 
 function exSkip(){
@@ -678,6 +802,7 @@ function exDone(){
   buildGrid(); refreshChar(); updateProg(); schedRender();
   showToast('Express fertig! '+store.count()+' Zeichen im Profil.');
   closeExpress();
+  scheduleRealisticWritePrompt();
 }
 
 function exUpdateProgress(){
@@ -805,6 +930,7 @@ export const publicApi = {
   advanceScanQueue,
   buildCustomGrid,
   cancelUnknownCheck,
+  chooseRealisticWrite,
   buildGrid,
   clearRec,
   closeExpress,
@@ -830,8 +956,11 @@ export const publicApi = {
   getUnknownPrefPendingKeys,
   handleUnknown,
   handleUnknownScan,
+  isRealisticWritePromptDismissed,
   loadCustomChars,
   maybeShowEmptyGlyphTutorial,
+  maybeShowRealisticWritePrompt,
+  setRealisticWritePromptDismissed,
   dismissEmptyGlyphTutorial,
   loadUnknownPref,
   nextChar,

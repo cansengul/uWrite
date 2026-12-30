@@ -159,10 +159,12 @@ initializeModalTransitions();
 window.addEventListener('beforeinstallprompt', function(e){
   e.preventDefault();
   window._mwDeferredPrompt = e;
+  localStorage.removeItem('mw-app-installed');
 });
 window.addEventListener('appinstalled', function(){
   window._mwDeferredPrompt = null;
   localStorage.setItem('mw-install-shown','1');
+  localStorage.setItem('mw-app-installed','1');
 });
 
 'use strict';
@@ -660,6 +662,7 @@ function finishGuidedTour(){
     _guidedTourFinishing=false;
     _restoreGuidedTourFocus();
     window.showInstallNudge?.();
+    window.maybeShowRealisticWritePrompt?.();
   };
   if(document.documentElement.classList.contains('pwa-standalone')) completeFinish();
   else window.setTimeout(completeFinish,modalTransitionDelay);
@@ -684,7 +687,14 @@ function tutSkip(){
     _guidedTourFinishing=false;
     _restoreGuidedTourFocus();
     window.showInstallNudge?.();
+    window.maybeShowRealisticWritePrompt?.();
   },modalTransitionDelay);
+}
+
+function completeWelcomeAfterSignIn(){
+  localStorage.setItem('mw-tutorial-done','1');
+  window.maybeShowEmptyGlyphTutorial?.();
+  window.maybeShowRealisticWritePrompt?.();
 }
 
 function restartGuidedTour(){
@@ -703,7 +713,6 @@ function welcomeSignIn(){
     _setGuidedTourBackgroundLocked(false);
     _guidedTourFinishing=false;
     _guidedTourPreviousFocus=null;
-    localStorage.setItem('mw-tutorial-done','1');
     openLoginModal();
   }, modalTransitionDelay);
 }
@@ -718,7 +727,6 @@ function welcomeMagicWriteTransfer(){
     _setGuidedTourBackgroundLocked(false);
     _guidedTourFinishing=false;
     _guidedTourPreviousFocus=null;
-    localStorage.setItem('mw-tutorial-done','1');
     window.openMagicWriteMigration?.();
   },modalTransitionDelay);
 }
@@ -848,41 +856,54 @@ function welcomeMagicWriteTransfer(){
     window.matchMedia('(display-mode: fullscreen)').matches;
   if(isStandalone) return;
 
-  // Never show again after user has seen it once
-  if(localStorage.getItem('mw-install-shown')) return;
-
   // iOS detection: iPhone / iPod / iPad (including iPadOS 13+ that reports Macintosh)
   var ua = navigator.userAgent;
-  var isIOS =
-    /iP(hone|od)/i.test(ua) ||
-    (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
+  var isIOSPhone = /iP(hone|od)/i.test(ua);
+  var isIPad = /iPad/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
+  var isIOS = isIOSPhone || isIPad;
+  var isAndroid = /Android/i.test(ua);
+  var supportsPwaInstall = isIOS || (isAndroid &&
+    ('onbeforeinstallprompt' in window || !!window._mwDeferredPrompt));
+  var settingsPwaLink=document.getElementById('settings-pwa-link');
+  if(settingsPwaLink) settingsPwaLink.hidden=!supportsPwaInstall || localStorage.getItem('mw-app-installed')==='1';
+  if(!supportsPwaInstall) return;
 
   // IDs of higher-priority modals that must not be obscured
-  var PRIORITY_MODALS = ['limit-modal','login-modal','merge-modal','tutorial-modal',
-                         'reauth-modal','verify-required-modal'];
+  var PRIORITY_MODALS = ['limit-modal','login-modal','merge-modal','tutorial-modal','guided-tour',
+                         'reauth-modal','verify-required-modal','empty-glyph-tutorial','settings-modal'];
 
   function isHighPriorityModalOpen(){
     return PRIORITY_MODALS.some(function(id){
       var el = document.getElementById(id);
-      return el && el.classList.contains('open');
+      return el && (el.open || el.classList.contains('open') ||
+        (id==='guided-tour'&&!el.hidden));
     });
   }
 
-  function openInstallModal(){
-    if(localStorage.getItem('mw-install-shown')) return;
-    if(isHighPriorityModalOpen() || !localStorage.getItem('mw-tutorial-done')){
+  function openInstallModal(force=false){
+    if(!force&&localStorage.getItem('mw-install-shown')) return;
+    var modal=document.getElementById('pwa-install-modal');
+    if(modal?.classList.contains('open')) return;
+    var welcomeCompleted=['mw-tutorial-done','mw-tutorial-dismissed','mw-tutorial-declined']
+      .some(function(key){return localStorage.getItem(key)==='1';});
+    if(isHighPriorityModalOpen() || !welcomeCompleted){
       window._installPromptPending = true;
       return;
     }
-    var modal       = document.getElementById('pwa-install-modal');
     var iosPanel    = document.getElementById('pwa-ios-panel');
     var promptPanel = document.getElementById('pwa-prompt-panel');
     if(!modal) return;
     window._installPromptPending = false;
     modal.classList.toggle('ios-install-tip', isIOS);
+    modal.classList.toggle('ios-install-phone', isIOSPhone);
+    modal.classList.toggle('ios-install-ipad', isIPad);
     if(isIOS){
       if(iosPanel)    iosPanel.style.display    = 'block';
       if(promptPanel) promptPanel.style.display = 'none';
+      var phoneInstructions=document.getElementById('pwa-ios-phone-instructions');
+      var ipadInstructions=document.getElementById('pwa-ios-ipad-instructions');
+      if(phoneInstructions) phoneInstructions.hidden=!isIOSPhone;
+      if(ipadInstructions) ipadInstructions.hidden=!isIPad;
     } else {
       if(iosPanel)    iosPanel.style.display    = 'none';
       if(promptPanel) promptPanel.style.display = 'block';
@@ -890,10 +911,14 @@ function welcomeMagicWriteTransfer(){
     modal.classList.add('open');
   }
   window.showInstallNudge = openInstallModal;
+  window.addEventListener('appinstalled',function(){
+    if(settingsPwaLink) settingsPwaLink.hidden=true;
+  });
 
   window.dismissInstallModal = function(){
     var modal = document.getElementById('pwa-install-modal');
     if(modal) modal.classList.remove('open');
+    window._installPromptPending = false;
     localStorage.setItem('mw-install-shown', '1');
   };
 
@@ -917,13 +942,16 @@ function welcomeMagicWriteTransfer(){
     }
   });
 
+  // Keep the manual settings option available after the automatic prompt was dismissed.
+  if(localStorage.getItem('mw-install-shown')) return;
+
   // Show logic
   if(isIOS){
     // iOS: show after the welcome prompt closes, or after paint on later visits.
     if(document.readyState==='complete') setTimeout(openInstallModal, 1400);
     else window.addEventListener('load', function(){ setTimeout(openInstallModal, 1400); }, {once:true});
-  } else {
-    // Android / Desktop: show only if browser signals installability.
+  } else if(isAndroid) {
+    // Android: show only if the browser signals installability.
     // The early <head> listener may have already captured the event, so
     // we check both the stored prompt and a future event.
     function scheduleShow(){
@@ -954,6 +982,7 @@ window.closePageExportModal = closePageExportModal;
 window.closeReauthModal = closeReauthModal;
 window.closeSettings = closeSettings;
 window.closeUserMenu = closeUserMenu;
+window.completeWelcomeAfterSignIn = completeWelcomeAfterSignIn;
 window.confirmCustomColor = confirmCustomColor;
 window.confirmDeleteAll = confirmDeleteAll;
 window.confirmPageFormat = confirmPageFormat;

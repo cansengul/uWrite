@@ -1,7 +1,7 @@
 // uWrite – Service Worker
 // Offline-PWA + Firebase
 
-const CACHE_VERSION = 'uwrite-v1.7.0';
+const CACHE_VERSION = 'uwrite-v1.8.0';
 const IS_DEVELOPMENT = /-beta\.[a-f0-9]{64}$/.test(CACHE_VERSION) ||
   ['localhost', '127.0.0.1', '[::1]'].includes(self.location.hostname);
 const CONTROL_CACHE = 'uwrite-control';
@@ -355,16 +355,20 @@ self.addEventListener('fetch', (event) => {
       const activeCache = await caches.open(activeCacheName);
       const cached = await activeCache.match(request);
       if (isSameOrigin && request.mode === 'navigate') {
+        const landingPath = new URL('./', self.registration.scope).pathname;
         const appPath = new URL('./app', self.registration.scope).pathname;
         const appRoute = url.pathname === appPath || url.pathname === `${appPath}/`;
-        const app = cached || await activeCache.match(appRoute ? './app/index.html' : './index.html');
-        if (app) {
-          if (activeCacheName === CACHE_VERSION) return app;
-          return app;
+        const landingRoute = url.pathname === landingPath || url.pathname === `${landingPath}index.html`;
+        if (appRoute || landingRoute) {
+          const app = cached || await activeCache.match(appRoute ? './app/index.html' : './index.html');
+          if (app) return app;
         }
       }
       if (cached) return cached;
-      if (isSameOrigin && (request.mode === 'navigate' || /\.(?:html?|m?js|css|json)$/i.test(url.pathname))) {
+      if (isSameOrigin && request.mode === 'navigate') {
+        return fetch(request);
+      }
+      if (isSameOrigin && /\.(?:html?|m?js|css|json)$/i.test(url.pathname)) {
         return new Response('Die freigegebene App-Datei fehlt im Cache. Bitte installiere das verfügbare Update.', {
           status: 503,
           headers: { 'Content-Type': 'text/plain; charset=utf-8' }
