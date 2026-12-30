@@ -1712,6 +1712,27 @@ function initializeSwitches(){
       window.setPaperTemplateAuto?.(event.detail.checked);
     });
   }
+  const paperTemplateInfo=document.querySelector('.paper-template-info');
+  const paperTemplateTooltip=document.getElementById('auto-paper-template-tooltip');
+  if(paperTemplateInfo&&paperTemplateTooltip){
+    const toggleTooltip=()=> {
+      const opening=paperTemplateTooltip.hidden;
+      paperTemplateTooltip.hidden=!opening;
+      paperTemplateInfo.setAttribute('aria-expanded',String(opening));
+    };
+    paperTemplateInfo.addEventListener('click',event=>{
+      event.preventEventDefault?.();
+      event.stopPropagation();
+      toggleTooltip();
+    });
+    document.addEventListener('click',event=>{
+      if(!paperTemplateInfo.contains(event.target)&&
+         !paperTemplateTooltip.contains(event.target)){
+        paperTemplateTooltip.hidden=true;
+        paperTemplateInfo.setAttribute('aria-expanded','false');
+      }
+    });
+  }
 }
 
 function initializeDocumentToolbarSettings(){

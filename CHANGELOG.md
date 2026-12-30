@@ -5,6 +5,11 @@ User-visible changes to uWrite.
 ## [Unreleased]
 
 
+## [1.9.2] - 2026-12-30
+
+### Fixed
+- Make the paper-template explanation accessible by click and align its information icon with the setting switch.
+
 ## [1.9.1] - 2026-12-30
 
 ### Fixed

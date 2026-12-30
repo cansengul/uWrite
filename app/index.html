@@ -554,7 +554,10 @@ Retrieved 2026-07-13, License - CC BY-SA 4.0
     <div class="setting-row">
       <span id="auto-paper-template-label">
         Vorlage automatisch nach Inhalt wählen
-        <i data-lucide="info" aria-label="Nur beim Übernehmen von uMate-Inhalten" title="Nur beim Übernehmen von uMate-Inhalten in das Texteingabefeld"></i>
+        <button type="button" class="paper-template-info" aria-label="Erklärung zur automatischen Vorlagenauswahl" aria-describedby="auto-paper-template-tooltip" aria-expanded="false">
+          <i data-lucide="info" aria-hidden="true"></i>
+        </button>
+        <span id="auto-paper-template-tooltip" class="paper-template-tooltip" role="tooltip" hidden>Nur beim Übernehmen von uMate-Inhalten in das Texteingabefeld.</span>
       </span>
       <button type="button" class="switch-control" id="auto-paper-template" role="switch" aria-labelledby="auto-paper-template-label" aria-checked="false"></button>
     </div>
