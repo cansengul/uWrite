@@ -196,6 +196,12 @@ function initializeFormatPickerControls(){
   if(!_formatOptionsInitialized&&options){
     options.addEventListener('click',event=>{
       if(!(event.target instanceof Element)) return;
+      const defaultOption=event.target.closest('[data-format-default-key]');
+      if(defaultOption){
+        _fmtPendingKey=defaultOption.dataset.formatDefaultKey;
+        confirmPageFormat(true);
+        return;
+      }
       const option=event.target.closest('[data-format-key]');
       if(option) selectFmtKey(option.dataset.formatKey);
     });
@@ -262,7 +268,18 @@ function buildFmtGrid(){
     dimensions.textContent=`${dispWpt} × ${dispHpt} pt`;
     text.append(name,dimensions);
     btn.append(preview,text);
-    grid.appendChild(btn);
+    const row=document.createElement('div');
+    row.className='fmt-option-row';
+    row.appendChild(btn);
+    const defaultButton=document.createElement('button');
+    defaultButton.type='button';
+    defaultButton.className='fmt-default-button';
+    defaultButton.dataset.formatDefaultKey=fmt.key;
+    defaultButton.setAttribute('aria-label',`${fmt.name} als Standard festlegen`);
+    defaultButton.title=`${fmt.name} als Standard festlegen`;
+    defaultButton.textContent='★';
+    row.appendChild(defaultButton);
+    grid.appendChild(row);
   });
   const customSec=document.getElementById('fmt-custom-sec');
   if(customSec) customSec.hidden=_fmtPendingKey!=='custom';
@@ -272,6 +289,7 @@ function selectFmtKey(key){
   _fmtPendingKey=key;
   buildFmtGrid();
   document.querySelector('#fmt-grid [aria-selected="true"]')?.focus({preventScroll:true});
+  if(key!=='custom') confirmPageFormat(false);
   const panel=document.getElementById('toolbar-format-panel');
   const panelTrigger=document.querySelector('.toolbar-format-trigger');
   if(panel&&panelTrigger&&!panel.hidden) requestAnimationFrame(()=>positionToolbarPanel(panel,panelTrigger));
@@ -1240,6 +1258,11 @@ function resetSlider(id){
     normalizeRangeControl(el);
     el.dispatchEvent(new Event('input',{bubbles:true}));
     el.dispatchEvent(new Event('change',{bubbles:true}));
+    if(id==='lh-sl'){
+      _lineHeightManual=false;
+      _snapTextToFormatGrid();
+      schedRender();
+    }
   }else{
     el.value=d.value;
     saveSettings(); schedRender();

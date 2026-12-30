@@ -384,7 +384,11 @@ function schedRender(){
 
 function schedTextRender(){
   const text=document.getElementById('txt')?.value||'';
-  applyAutomaticPaperTemplate(text);
+  const input=document.getElementById('txt');
+  if(input?.dataset.umatePaperTransfer==='true'){
+    applyAutomaticPaperTemplate(text);
+    delete input.dataset.umatePaperTransfer;
+  }
   if(text.length<180){schedRender();return}
 
   clearTimeout(textRenderTimer);

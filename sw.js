@@ -1,7 +1,7 @@
 // uWrite – Service Worker
 // Offline-PWA + Firebase
 
-const CACHE_VERSION = 'uwrite-v1.8.0';
+const CACHE_VERSION = 'uwrite-v1.9.0';
 const IS_DEVELOPMENT = /-beta\.[a-f0-9]{64}$/.test(CACHE_VERSION) ||
   ['localhost', '127.0.0.1', '[::1]'].includes(self.location.hostname);
 const CONTROL_CACHE = 'uwrite-control';

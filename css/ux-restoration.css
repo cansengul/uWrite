@@ -4914,6 +4914,28 @@ a.account-plan-email:focus-visible {
   cursor:pointer;
   transition:background var(--tr),border-color var(--tr),color var(--tr);
 }
+.fmt-option-row {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) 28px;
+  align-items:center;
+  gap:4px;
+}
+.toolbar-format-panel .fmt-default-button {
+  width:28px;
+  height:28px;
+  padding:0;
+  border:0;
+  border-radius:50%;
+  background:transparent;
+  color:var(--ink-soft);
+  cursor:pointer;
+  font-size:14px;
+}
+.toolbar-format-panel .fmt-default-button:hover,
+.toolbar-format-panel .fmt-default-button:focus-visible {
+  background:var(--accent-lt);
+  color:var(--accent);
+}
 .toolbar-format-panel .fmt-btn:hover,
 .toolbar-format-panel .fmt-btn:focus-visible { background:var(--accent-lt);color:var(--accent); }
 .toolbar-format-panel .fmt-btn.on {

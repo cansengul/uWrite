@@ -5,6 +5,14 @@ User-visible changes to uWrite.
 ## [Unreleased]
 
 
+## [1.9.0] - 2026-12-30
+
+### Changed
+- Apply selected paper formats immediately, with a star option for saving the preferred default.
+- Keep automatic paper-template selection limited to transferred uMate content and explain its behavior in the paper settings.
+- Improve line-height reset behavior so text stays aligned to the selected ruling grid.
+- Synchronize differing local and account glyph sets automatically across devices instead of requiring a merge choice.
+
 ## [1.8.0] - 2026-12-30
 
 ### Added

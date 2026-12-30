@@ -2764,6 +2764,7 @@ function bindUMateResponseTransfer() {
       const previousText = input.value;
       input.value = insertion.value;
       input.dataset.selectionTouched = 'true';
+      input.dataset.umatePaperTransfer = 'true';
       input.setSelectionRange(insertion.cursor, insertion.cursor);
       input.focus();
       input.dispatchEvent(new Event('input', { bubbles: true }));

@@ -359,28 +359,11 @@ async function loadFromFirebase(){
       return;
     }
 
-    // ── CASE E: Cloud is a strict superset (has everything local has + more)
-    //    → ask user — nothing is lost either way but they should decide
-    const allLocalInCloud = localKeys.every(k => cloudSet.has(k));
-    if(allLocalInCloud && cloudCount > localCount){
-      _pendingFirebaseData = data;
-      document.getElementById('merge-local-count').textContent = localCount;
-      document.getElementById('merge-cloud-count').textContent = cloudCount;
-      document.getElementById('merge-modal').classList.add('open');
-      document.getElementById('merge-context').textContent =
-        'Dein Konto enthält ' + (cloudCount - localCount) + ' zusätzliche Zeichen, die lokal fehlen.';
-      setSyncStatus('synced');
-      return;
-    }
-
-    // ── CASE F: True conflict → show merge choice modal
-    _pendingFirebaseData = data;
-    document.getElementById('merge-local-count').textContent = localCount;
-    document.getElementById('merge-cloud-count').textContent = cloudCount;
-    document.getElementById('merge-context').textContent =
-      'Lokal und im Konto gibt es unterschiedliche Zeichen-Sets.';
-    document.getElementById('merge-modal').classList.add('open');
-    setSyncStatus('synced');
+    // ── CASE E/F: Automatically keep the union across devices.
+    // Local variants win on overlap; cloud-only glyphs and symbols are added,
+    // and all locally missing changes are uploaded on the next sync.
+    applyAutomaticFirebaseMerge(data);
+    setSyncStatus('pending');
   }catch(err){
     setSyncStatus(err.message === 'timeout' ? 'offline' : 'error');
     console.error('Firebase Ladefehler:', err);
@@ -395,6 +378,50 @@ async function loadFromFirebase(){
     }
     hideLoading?.();
   }
+}
+
+function applyAutomaticFirebaseMerge(data){
+  const cloudGlyphs=_parseGlyphs(data?.glyphs);
+  const changedGlyphs=new Set();
+
+  Object.keys(cloudGlyphs).forEach(character=>{
+    if(!store.has(character)){
+      store.g[character]=cloudGlyphs[character];
+      store.revision++;
+      changedGlyphs.add(character);
+    }
+  });
+
+  if(data?.customChars){
+    try{
+      const cloudSymbols=JSON.parse(data.customChars);
+      if(Array.isArray(cloudSymbols)){
+        cloudSymbols.forEach(symbol=>{
+          if(!customChars.includes(symbol)){
+            customChars.push(symbol);
+            changedGlyphs.add(symbol);
+          }
+        });
+        localStorage.setItem('mw-custom-chars',JSON.stringify(customChars));
+        _dirty.customChars=true;
+      }
+    }catch(error){
+      console.warn('Firebase: Eigene Symbole konnten nicht zusammengeführt werden.',error);
+    }
+  }
+
+  const dataSettingsOnly=Object.assign({},data,{glyphs:null,customChars:null});
+  applyFirebaseData(dataSettingsOnly,true);
+  buildGrid();
+  refreshChar();
+  updateProg();
+  buildCustomGrid();
+  schedRender();
+  if(changedGlyphs.size){
+    markGlyphChanges([...changedGlyphs]);
+  }
+  scheduleSync();
+  showToast('Zeichen wurden geräteübergreifend zusammengeführt');
 }
 
 function mergeKeepLocal(){
