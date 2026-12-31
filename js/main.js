@@ -530,6 +530,8 @@ async function claimGuidedHandoff(inputId='handoff-code-input'){
     localStorage.removeItem('uwrite-handoff-code-created-at');
     sessionStorage.removeItem('uwrite-handoff-code');
     sessionStorage.removeItem('uwrite-handoff-code-created-at');
+    localStorage.setItem('mw-tutorial-done','1');
+    document.getElementById('tutorial-modal')?.classList.remove('open');
     showHandoffTransferSuccess(isAccountTransfer);
     await new Promise(resolve=>setTimeout(resolve,1400));
     document.getElementById('pwa-handoff-dialog')?.close();

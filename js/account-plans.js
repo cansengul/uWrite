@@ -2804,10 +2804,16 @@ function initializeAccountPlanUi() {
       campaignEnd?.group.querySelector('.account-admin-select-trigger')?.focus();
       return;
     }
-    const confirmation = window.getAppLanguage?.() === 'en'
-      ? `Create a short AI title from “${reason}” and run the ${level} campaign for Plus and Pro from ${formatDateTime(startsAt)} to ${formatDateTime(expiresAt)}?`
-      : `Aus dem Anlass „${reason}“ einen kurzen KI-Titel erstellen und Plus sowie Pro (${level}) von ${formatDateTime(startsAt)} bis ${formatDateTime(expiresAt)} reduzieren?`;
-    if (!window.confirm(confirmation)) return;
+    const isEnglish = window.getAppLanguage?.() === 'en';
+    const confirmed = await window.showConfirmationDialog({
+      title: isEnglish ? 'Queue campaign?' : 'Kampagne einreihen?',
+      description: isEnglish
+        ? `Create a short AI title from “${reason}” and run the ${level} campaign for Plus and Pro from ${formatDateTime(startsAt)} to ${formatDateTime(expiresAt)}?`
+        : `Aus dem Anlass „${reason}“ einen kurzen KI-Titel erstellen und Plus sowie Pro (${level}) von ${formatDateTime(startsAt)} bis ${formatDateTime(expiresAt)} reduzieren?`,
+      confirmLabel: isEnglish ? 'Queue campaign' : 'Kampagne einreihen',
+      confirmIcon: 'sparkles'
+    });
+    if (!confirmed) return;
     const button = campaignForm.querySelector('button[type="submit"]');
     setBusy(button, true, '…');
     try {

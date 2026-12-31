@@ -10,6 +10,8 @@ User-visible changes to uWrite.
 - Show clear progress for data transfers and let users cancel them.
 - Keep saved handwriting with backups and when moving data between devices.
 - Make transfer and installation options easier to find in Settings.
+- Close the welcome screen after browser data has been transferred to the app.
+- Use the app confirmation dialog when queueing a campaign from System.
 - Clarify what is removed when resetting the app and what remains saved to the account.
 - Make signing out easier to confirm.
 - Make available Plus and Pro offers easier to understand.
