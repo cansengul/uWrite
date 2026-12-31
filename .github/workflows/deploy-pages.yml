@@ -28,7 +28,7 @@ jobs:
       - name: Assemble static site
         run: |
           mkdir -p site
-          cp index.html 404.html manifest.json sw.js robots.txt sitemap.xml site/
+          cp index.html 404.html manifest.json sw.js sitemap.xml site/
           cp -R app css icons Upgrade Unsubscribe site/
           mkdir -p site/js
           cp \
