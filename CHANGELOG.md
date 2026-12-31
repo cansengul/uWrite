@@ -4,6 +4,9 @@ User-visible changes to uWrite.
 
 ## [Unreleased]
 
+
+## [1.11.0] - 2026-12-31
+
 - Show real download progress for app updates.
 - Clarify that users can type or paste text in the editor and preview.
 - Make it easier to move writing and saved app data from Safari to the installed app.
