@@ -392,20 +392,18 @@
 .update-progress-value{
   stroke:#20d8ef;
   stroke-linecap:round;
-  stroke-dasharray:302;
-  stroke-dashoffset:302;
-}
-.update-progress-value.run{
-  animation:update-ring-fill 1.6s linear forwards;
+  stroke-dasharray:100;
+  stroke-dashoffset:100;
+  transition:stroke-dashoffset .2s ease;
 }
 .update-progress-ring img{
   width:58px;
   height:58px;
   object-fit:contain;
 }
-@keyframes update-ring-fill{to{stroke-dashoffset:0}}
 @media(prefers-reduced-motion:reduce){
   .update-splash{transition:none}
+  .update-progress-value{transition:none}
 }
 
 @media (display-mode:standalone), (display-mode:fullscreen) {

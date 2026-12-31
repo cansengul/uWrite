@@ -217,6 +217,7 @@ function loadCustomChars(){
 }
 function saveCustomCharsStore(){
   localStorage.setItem('mw-custom-chars',JSON.stringify(customChars));
+  window.dispatchEvent(new CustomEvent('uwrite-local-glyph-change'));
   _dirty.customChars = true;
   scheduleSync();
 }

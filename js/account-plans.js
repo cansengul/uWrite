@@ -7,7 +7,14 @@ const SALES_OFFER_PRICES = Object.freeze({
   flash: Object.freeze({ plus: 249, pro: 399 }),
   mega: Object.freeze({ plus: 198, pro: 395 })
 });
+const MAX_SALES_CAMPAIGN_START_DELAY_MS = 90 * 24 * 60 * 60 * 1000;
+const SALES_HOUR_OPTIONS = Array.from({ length: 24 }, (_, hour) => String(hour).padStart(2, '0'));
+const SALES_MINUTE_OPTIONS = Array.from({ length: 60 }, (_, minute) => String(minute).padStart(2, '0'));
 let salesOfferTimer = null;
+let saleSpotlightTimer = null;
+let planExpiryRefreshTimer = null;
+let pendingSaleSpotlight = null;
+let saleSpotlightListenersInitialized = false;
 let marketingPreferencesLoaded = false;
 let giftCodeOffset = 0;
 let supportInboxTimer = null;
@@ -25,9 +32,11 @@ let supportReplyRequestId = null;
 let activeAdminSelect = null;
 let adminSelectSequence = 0;
 let adminSelectListenersInitialized = false;
+let activeSalesCalendar = null;
+let salesCalendarListenersInitialized = false;
 const adminSelectStates = new WeakMap();
 const VERSIONED_ADMIN_WRITES = new Set([
-  '/admin/mail-test', '/admin/email-test', '/admin/sales-campaign', '/admin/sales-test', '/admin/manual-mail',
+  '/admin/mail-test', '/admin/email-test', '/admin/sales-campaign', '/admin/sales-campaign/delete', '/admin/sales-test', '/admin/manual-mail',
   '/admin/sales-automation', '/admin/users/delete',
   '/admin/gift-codes/revoke', '/admin/revoke-tier'
 ]);
@@ -103,7 +112,9 @@ async function accountApi(path, { method = 'GET', body } = {}) {
       const response = await fetch(`${ACCOUNT_API_URL}${path}`, {
         method,
         headers,
-        ...(path.startsWith('/support/') || path.startsWith('/admin/support/') ? { cache: 'no-store' } : {}),
+        ...(path === '/account/overview' || path === '/sales/offer' ||
+          path.startsWith('/support/') || path.startsWith('/admin/support/')
+          ? { cache: 'no-store' } : {}),
         body: body === undefined ? undefined : JSON.stringify(body),
         signal: controller.signal
       });
@@ -775,8 +786,8 @@ function updateAdminSupportUnreadBadge(count) {
   if (launcher) {
     const visibleCount = dashboardOpen ? 0 : count;
     const actionLabel = language === 'en'
-      ? dashboardOpen ? 'Close admin' : 'Open admin'
-      : dashboardOpen ? 'Admin schließen' : 'Admin öffnen';
+      ? dashboardOpen ? 'Close system' : 'Open system'
+      : dashboardOpen ? 'System schließen' : 'System öffnen';
     const visibleUnreadLabel = language === 'en'
       ? `${visibleCount} new support message${visibleCount === 1 ? '' : 's'}`
       : `${visibleCount} neue Support-Nachricht${visibleCount === 1 ? '' : 'en'}`;
@@ -1012,7 +1023,7 @@ function renderSalesOffer(offer, pricing, serverNow, campaignOffers) {
     const price = document.getElementById(`acct-plan-price-${tier}`);
     if (banner) {
       banner.hidden = true;
-      banner.closest('th')?.classList.remove('account-plan-sale-active');
+      banner.closest('.account-plan-choice')?.classList.remove('account-plan-sale-active');
     }
     if (price) price.textContent = `${formatPrice(regularPrices[tier])} ${window.getAppLanguage?.() === 'en' ? '/ year' : '/ Jahr'}`;
   }
@@ -1048,7 +1059,7 @@ function renderSalesOffer(offer, pricing, serverNow, campaignOffers) {
     if (!banner || !price || !regularPrice || !discountPrice) continue;
     const english = window.getAppLanguage?.() === 'en';
     price.textContent = `${formatPrice(item.offerPriceCents)} ${english ? '/ year' : '/ Jahr'}`;
-    banner.closest('th')?.classList.add('account-plan-sale-active');
+    banner.closest('.account-plan-choice')?.classList.add('account-plan-sale-active');
     regularPrice.textContent = formatPrice(item.regularPriceCents);
     const savingPercent = Math.max(0, Math.round(
       (item.regularPriceCents - item.offerPriceCents) / item.regularPriceCents * 100
@@ -1068,7 +1079,7 @@ function renderSalesOffer(offer, pricing, serverNow, campaignOffers) {
       const remaining = item.expiresAt - (serverNow + performance.now() - receivedAt);
       if (remaining <= 0) {
         banner.hidden = true;
-        banner.closest('th')?.classList.remove('account-plan-sale-active');
+        banner.closest('.account-plan-choice')?.classList.remove('account-plan-sale-active');
         price.textContent = `${formatPrice(item.regularPriceCents)} ${window.getAppLanguage?.() === 'en' ? '/ year' : '/ Jahr'}`;
         countdown.textContent = '';
         continue;
@@ -1104,6 +1115,180 @@ function renderSalesOffer(offer, pricing, serverNow, campaignOffers) {
   salesOfferTimer = setInterval(updateCountdown, 1000);
 }
 
+function showPendingSaleSpotlight() {
+  const pending = pendingSaleSpotlight;
+  const dialog = document.getElementById('sale-spotlight-dialog');
+  if (!pending || !dialog || dialog.open || document.activeElement === document.getElementById('txt')) return;
+  let activeUid;
+  try {
+    activeUid = currentAccountUser().uid;
+  } catch {
+    pendingSaleSpotlight = null;
+    return;
+  }
+  if (activeUid !== pending.uid) {
+    pendingSaleSpotlight = null;
+    return;
+  }
+  pendingSaleSpotlight = null;
+  const english = window.getAppLanguage?.() === 'en';
+  const title = document.getElementById('sale-spotlight-title');
+  const offersContainer = document.getElementById('sale-spotlight-offers');
+  const close = document.getElementById('sale-spotlight-close');
+  const reasonTitle = pending.saleReason.length > 48
+    ? `${pending.saleReason.slice(0, 45).trimEnd()}...`
+    : pending.saleReason;
+  const sourceTitle = pending.saleTitle || reasonTitle || (pending.saleType === 'ai'
+    ? (english ? 'AI sale' : 'KI-Sale')
+    : pending.saleType === 'manual'
+      ? (english ? 'Manual sale' : 'Manueller Sale')
+      : (english ? 'Your discount offer' : 'Dein Rabattangebot'));
+  title.textContent = sourceTitle;
+  document.getElementById('sale-spotlight-kicker').textContent = english
+    ? 'uWrite · limited time' : 'uWrite · zeitlich begrenzt';
+  document.getElementById('sale-spotlight-countdown-label').textContent = english
+    ? 'Offer ends in' : 'Angebot endet in';
+  document.getElementById('sale-spotlight-hint').textContent = english
+    ? 'Tap a plan to request it.' : 'Tippe auf einen Tarif, um ihn anzufragen.';
+  offersContainer.replaceChildren(...pending.offers.map(offer => {
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'sale-spotlight-offer';
+    card.setAttribute('aria-label', english
+      ? `uWrite ${offer.tier} with ${offer.discountPercent}% off. Request this plan.`
+      : `uWrite ${offer.tier.toUpperCase()} mit ${offer.discountPercent}% Rabatt anfragen.`);
+    card.addEventListener('click', () => {
+      dialog.dataset.requestTier = offer.tier;
+      dialog.close('request');
+    });
+    const brand = document.createElement('brand-logo');
+    brand.className = 'logo sale-spotlight-brand';
+    brand.tier = offer.tier;
+    const mark = document.createElement('img');
+    mark.className = 'logo-mark';
+    mark.src = '../icons/logo-mark.png';
+    mark.alt = '';
+    mark.width = 20;
+    mark.height = 24;
+    const wordmark = document.createElement('span');
+    wordmark.className = 'logo-word';
+    wordmark.textContent = 'uWrite';
+    const tier = document.createElement('span');
+    tier.className = 'sale-spotlight-tier';
+    tier.dataset.tier = offer.tier;
+    tier.textContent = offer.tier.toUpperCase();
+    brand.append(mark, wordmark, tier);
+    const discount = document.createElement('span');
+    discount.className = 'sale-spotlight-discount';
+    const discountSign = document.createElement('span');
+    discountSign.className = 'sale-spotlight-discount-sign';
+    discountSign.textContent = '−';
+    const discountValue = document.createElement('strong');
+    discountValue.className = 'sale-spotlight-discount-value';
+    discountValue.textContent = `${offer.discountPercent}%`;
+    discount.append(discountSign, discountValue);
+    const prices = document.createElement('span');
+    prices.className = 'sale-spotlight-price';
+    const offerPrice = document.createElement('strong');
+    offerPrice.textContent = formatPrice(offer.offerPriceCents);
+    const regularPrice = document.createElement('span');
+    regularPrice.textContent = formatPrice(offer.regularPriceCents);
+    prices.append(offerPrice, regularPrice);
+    const period = document.createElement('span');
+    period.className = 'sale-spotlight-period';
+    period.textContent = english ? 'first year' : 'im ersten Jahr';
+    const action = document.createElement('span');
+    action.className = 'sale-spotlight-action';
+    const actionLabel = document.createElement('span');
+    actionLabel.textContent = english ? 'Request plan' : 'Tarif anfragen';
+    const actionIcon = document.createElement('span');
+    actionIcon.className = 'sale-spotlight-action-arrow';
+    actionIcon.textContent = '→';
+    action.append(actionLabel, actionIcon);
+    card.append(brand, discount, prices, period, action);
+    return card;
+  }));
+  close.setAttribute('aria-label', english ? 'Close offer' : 'Angebot schließen');
+  dialog.dataset.campaignId = pending.campaignId;
+  dialog.dataset.saleUid = pending.uid;
+  dialog.dataset.expiresAt = String(pending.expiresAt);
+  dialog.dataset.serverNow = String(pending.serverNow);
+  if (saleSpotlightTimer) clearInterval(saleSpotlightTimer);
+  const countdown = document.getElementById('sale-spotlight-countdown');
+  const updateSaleCountdown = () => {
+    const remaining = Number(dialog.dataset.expiresAt) -
+      (Number(dialog.dataset.serverNow) + performance.now() - pending.receivedAt);
+    if (remaining <= 0) {
+      countdown.textContent = english ? 'Ended' : 'Abgelaufen';
+      offersContainer.querySelectorAll('button').forEach(button => { button.disabled = true; });
+      if (saleSpotlightTimer) clearInterval(saleSpotlightTimer);
+      saleSpotlightTimer = null;
+      return;
+    }
+    const totalSeconds = Math.ceil(remaining / 1000);
+    const hours = Math.floor(totalSeconds / 3600);
+    const minutes = Math.floor((totalSeconds % 3600) / 60);
+    const seconds = totalSeconds % 60;
+    countdown.textContent = [hours, minutes, seconds]
+      .map(value => String(value).padStart(2, '0')).join(':');
+  };
+  updateSaleCountdown();
+  saleSpotlightTimer = setInterval(updateSaleCountdown, 1000);
+  if (window.lucide) lucide.createIcons();
+  dialog.showModal();
+}
+
+function queueSaleSpotlight(salesResult, uid) {
+  let offers = Array.isArray(salesResult?.offers)
+    ? salesResult.offers
+    : salesResult?.offer ? [salesResult.offer] : [];
+  offers = offers
+    .filter(item => item && typeof item.campaignId === 'string' &&
+      ['plus', 'pro'].includes(item.tier) &&
+      Number.isSafeInteger(item.regularPriceCents) &&
+      Number.isSafeInteger(item.offerPriceCents) &&
+      item.offerPriceCents > 0 && item.offerPriceCents < item.regularPriceCents)
+    .map(item => ({
+      tier: item.tier,
+      offerPriceCents: item.offerPriceCents,
+      regularPriceCents: item.regularPriceCents,
+      expiresAt: item.expiresAt,
+      discountPercent: Math.round(
+        (item.regularPriceCents - item.offerPriceCents) / item.regularPriceCents * 100
+      )
+    }))
+    .filter(item => item.discountPercent > 0)
+    .sort((first, second) => first.tier.localeCompare(second.tier));
+  const campaignId = offers.length ? (salesResult.offers?.[0]?.campaignId || salesResult.offer?.campaignId) : '';
+  let locallyDismissedCampaignId = '';
+  try {
+    locallyDismissedCampaignId = window.localStorage.getItem(`uwrite-sale-dismissed:${uid}`) || '';
+  } catch (error) {
+    console.warn('uWrite: Sale-Hinweis konnte nicht lokal gelesen werden.', error);
+  }
+  if (!offers.length || !campaignId ||
+      campaignId === salesResult.dismissedCampaignId ||
+      campaignId === locallyDismissedCampaignId) {
+    pendingSaleSpotlight = null;
+    return;
+  }
+  const sourceOffer = salesResult.offers?.[0] || salesResult.offer;
+  const rawSaleReason = typeof sourceOffer.saleReason === 'string' ? sourceOffer.saleReason.trim() : '';
+  const rawSaleTitle = typeof sourceOffer.saleTitle === 'string' ? sourceOffer.saleTitle.trim() : '';
+  pendingSaleSpotlight = {
+    uid,
+    campaignId,
+    saleType: sourceOffer.saleType,
+    saleTitle: rawSaleTitle.slice(0, 48),
+    saleReason: rawSaleReason.length > 180 ? `${rawSaleReason.slice(0, 177)}...` : rawSaleReason,
+    offers,
+    expiresAt: Math.min(...offers.map(item => item.expiresAt)),
+    serverNow: salesResult.serverNow,
+    receivedAt: performance.now()
+  };
+  showPendingSaleSpotlight();
+}
+
 async function refreshSalesPlanUI(expectedUid) {
   const consent = document.getElementById('acct-marketing-consent');
   if (!consent) return;
@@ -1121,12 +1306,49 @@ async function refreshSalesPlanUI(expectedUid) {
     consent.checked = preferences.marketingConsent === true;
     marketingPreferencesLoaded = true;
     renderSalesOffer(result.offer || null, pricing, result.serverNow, result.offers);
+    queueSaleSpotlight(result, expectedUid);
     if (planWelcome?.tier) showPlanActivationWelcome(planWelcome.tier, expectedUid);
   } catch (error) {
     showPlanMessage(error.message, true, 'acct-marketing-message');
   } finally {
     consent.disabled = false;
   }
+}
+
+function scheduleSaleRefreshAtPlanExpiry(uid) {
+  if (planExpiryRefreshTimer) clearTimeout(planExpiryRefreshTimer);
+  planExpiryRefreshTimer = null;
+  const quota = window.umateQuota;
+  const expiresAt = Number(quota?.tierExpiresAt);
+  if (!quota?.known || quota.tier === 'free' || quota.tierExpiresAt == null ||
+      !Number.isFinite(expiresAt)) return;
+  const refreshAfterExpiry = async () => {
+    let activeUid;
+    try {
+      activeUid = currentAccountUser().uid;
+    } catch {
+      return;
+    }
+    if (activeUid !== uid) return;
+    const remaining = expiresAt - Date.now();
+    if (remaining > 0) {
+      planExpiryRefreshTimer = setTimeout(refreshAfterExpiry, Math.min(remaining, 2147480000));
+      return;
+    }
+    planExpiryRefreshTimer = null;
+    try {
+      await window.refreshUMateQuota?.(true);
+      if (currentAccountUser().uid !== uid) return;
+      await refreshSalesPlanUI(uid);
+      scheduleSaleRefreshAtPlanExpiry(uid);
+    } catch (error) {
+      console.warn('uWrite: Angebot konnte nach Tarifablauf nicht aktualisiert werden.', error);
+    }
+  };
+  planExpiryRefreshTimer = setTimeout(
+    refreshAfterExpiry,
+    Math.max(0, Math.min(expiresAt - Date.now(), 2147480000))
+  );
 }
 
 function setBusy(button, busy, label) {
@@ -1141,13 +1363,15 @@ function setBusy(button, busy, label) {
   }
 }
 
-async function refreshPlanAccountUI() {
+async function refreshPlanAccountUI({preserveAdminWorkspace=false}={}) {
   const adminLauncher = document.getElementById('acct-admin-launcher');
   const supportChat = document.getElementById('support-thread-user-view');
   const supportLoggedOut = document.getElementById('support-thread-logged-out');
   if (!adminLauncher) return;
-  setAdminDashboardOpen(false, true);
-  adminLauncher.hidden = true;
+  if (!preserveAdminWorkspace) {
+    setAdminDashboardOpen(false, true);
+    adminLauncher.hidden = true;
+  }
   let user;
   try {
     user = currentAccountUser();
@@ -1165,6 +1389,7 @@ async function refreshPlanAccountUI() {
   if (supportLoggedOut) supportLoggedOut.hidden = true;
   startSupportNotificationPolling(user.uid);
   const adminHint = getAdminHint(user.uid);
+  if (preserveAdminWorkspace && adminHint === false) setAdminDashboardOpen(false, true);
   adminLauncher.hidden = adminHint === false;
   if (adminHint === true) startAdminSupportNotificationPolling(user.uid);
   else void discoverAdminAccount(user.uid);
@@ -1174,6 +1399,7 @@ async function refreshPlanAccountUI() {
   } catch (error) {
     console.warn('uWrite: Kontingentstatus konnte nicht geladen werden.', error);
   }
+  scheduleSaleRefreshAtPlanExpiry(user.uid);
 }
 
 function setAdminVerificationState(state) {
@@ -1201,8 +1427,12 @@ function setAdminDashboardOpen(open, forceClose = false, restoreWorkspace = true
   dashboard.hidden = !isOpen;
   dashboard.inert = !isOpen;
   launcher.setAttribute('aria-expanded', String(isOpen));
-  launcher.setAttribute('aria-label', isOpen ? 'Admin schließen' : 'Admin öffnen');
-  launcher.title = isOpen ? 'Admin schließen' : 'Admin';
+  const language = window.getAppLanguage?.() === 'en' ? 'en' : 'de';
+  const actionLabel = language === 'en'
+    ? isOpen ? 'Close system' : 'Open system'
+    : isOpen ? 'System schließen' : 'System öffnen';
+  launcher.setAttribute('aria-label', actionLabel);
+  launcher.title = isOpen ? actionLabel : 'System';
   updateAdminSupportUnreadBadge(adminSupportUnreadCount);
   document.body?.classList.toggle('admin-workspace-open', isOpen);
   window.setAdminWorkspaceActive?.(isOpen, restoreWorkspace);
@@ -1332,7 +1562,7 @@ async function loadMailStatus() {
   renderSalesSchedule(result.campaigns || []);
   document.getElementById('acct-sales-campaigns')?.replaceChildren(...(result.campaigns || []).map(item => {
     const row = document.createElement('div');
-    row.textContent = `${item.created_by === 'automatic' ? 'KI' : 'Manuell'} · ${item.level} · ${formatDateTime(item.starts_at)} – ${formatDateTime(item.expires_at)} · E-Mail: ${item.audience}`;
+    row.textContent = `${item.created_by === 'automatic' ? 'KI' : 'Manuell'} · ${item.title ? `${item.title} · ` : ''}${item.level} · ${formatDateTime(item.starts_at)} – ${formatDateTime(item.expires_at)}`;
     return row;
   }));
   const counts = Object.fromEntries(result.counts.map(item => [item.status, item.count]));
@@ -1374,15 +1604,18 @@ function formatNextAutomaticSale(sale, now = Date.now()) {
   const discount = sale.level === 'dynamic' && sale.plusPriceCents && sale.proPriceCents
     ? ` · Plus −${Math.round((495 - sale.plusPriceCents) / 495 * 100)}% · Pro −${Math.round((795 - sale.proPriceCents) / 795 * 100)}%`
     : '';
+  const title = typeof sale.title === 'string' ? sale.title.trim() : '';
   if (startsAt <= now) {
-    return `Aktuelle KI-Sale: ${saleTypes[sale.level]}${discount} · endet ${formatScheduleTime(expiresAt)}${sale.reason ? ` · ${sale.reason}` : ''}`;
+    return `Aktuelle KI-Sale: ${title ? `${title} · ` : ''}${saleTypes[sale.level]}${discount} · endet ${formatScheduleTime(expiresAt)}${sale.reason ? ` · ${sale.reason}` : ''}`;
   }
-  return `Nächste KI-Sale: ${saleTypes[sale.level]}${discount} · ${formatScheduleTime(startsAt)}${sale.reason ? ` · ${sale.reason}` : ''}`;
+  return `Nächste KI-Sale: ${title ? `${title} · ` : ''}${saleTypes[sale.level]}${discount} · ${formatScheduleTime(startsAt)}${sale.reason ? ` · ${sale.reason}` : ''}`;
 }
 
 function renderSalesSchedule(campaigns) {
   const schedule = document.getElementById('acct-sales-schedule');
   if (!schedule) return;
+  if (activeSalesCalendar) activeSalesCalendar.close();
+  disposeAdminSelects(schedule);
   const now = Date.now();
   const planned = (campaigns || [])
     .filter(item => item.tier === 'all')
@@ -1399,7 +1632,7 @@ function renderSalesSchedule(campaigns) {
   const header = document.createElement('div');
   header.className = 'account-sales-schedule-header';
   header.setAttribute('role', 'row');
-  for (const text of ['Start', 'Ende', 'Rabatt', 'Ziel', 'Grund', 'Aktion']) {
+  for (const text of ['Start', 'Ende', 'Rabatt', 'Grund', 'Aktion']) {
     const cell = document.createElement('span');
     cell.setAttribute('role', 'columnheader');
     cell.textContent = text;
@@ -1425,29 +1658,72 @@ function renderSalesSchedule(campaigns) {
       prices
         ? `${kind} · ${status} · Plus −${plusSaving}% · Pro −${proSaving}%`
         : `${kind} · ${status} · ${level}`,
-      item.audience === 'all' ? 'Free & Plus' : item.audience === 'free' ? 'Free' : 'Plus',
-      item.reason || (item.created_by === 'automatic' ? 'KI-Auswahl' : 'Manuelle Kampagne')
+      item.title
+        ? `${item.title}${item.reason ? ` · ${item.reason}` : ''}`
+        : item.reason || (item.created_by === 'automatic' ? 'KI-Auswahl' : 'Manuelle Kampagne')
     ];
     for (const text of values) {
       const cell = document.createElement('span');
       cell.setAttribute('role', 'cell');
       cell.textContent = text;
+      cell.dataset.label = ['Start', 'Ende', 'Rabatt', 'Grund'][row.childElementCount];
       row.append(cell);
     }
     const action = document.createElement('span');
     action.setAttribute('role', 'cell');
+    action.dataset.label = 'Aktion';
     if (item.id) {
+      const buttons = document.createElement('span');
+      buttons.className = 'account-sales-schedule-actions';
       const editButton = document.createElement('button');
       editButton.type = 'button';
       editButton.className = 'account-sales-schedule-edit';
-      editButton.textContent = 'Bearbeiten';
+      editButton.setAttribute('aria-label', 'Kampagne bearbeiten');
+      editButton.title = 'Kampagne bearbeiten';
+      editButton.innerHTML = '<i data-lucide="pencil" aria-hidden="true"></i>';
       editButton.addEventListener('click', () => replaceSalesScheduleRowWithEditor(row, item));
-      action.append(editButton);
+      const deleteButton = document.createElement('button');
+      deleteButton.type = 'button';
+      deleteButton.className = 'account-sales-schedule-delete';
+      deleteButton.setAttribute('aria-label', 'Kampagne löschen');
+      deleteButton.title = 'Kampagne löschen';
+      deleteButton.innerHTML = '<i data-lucide="trash-2" aria-hidden="true"></i>';
+      deleteButton.addEventListener('click', async () => {
+        const confirmed = await window.showConfirmationDialog({
+          title: 'Kampagne löschen?',
+          description: 'Noch nicht gesendete Kampagnen-E-Mails und das aktive Angebot werden beendet. Bereits gesendete E-Mails können nicht zurückgerufen werden.',
+          confirmLabel: 'Kampagne löschen',
+          confirmIcon: 'trash-2'
+        });
+        if (!confirmed) return;
+        setBusy(deleteButton, true, '…');
+        try {
+          await accountApi('/admin/sales-campaign/delete', {
+            method: 'POST',
+            body: { campaignId: item.id }
+          });
+        } catch (error) {
+          showPlanMessage(error.message, true, 'acct-admin-message');
+          setBusy(deleteButton, false);
+          return;
+        }
+        deleteButton.disabled = true;
+        deleteButton.textContent = 'Gelöscht';
+        showPlanMessage('Kampagne gelöscht.', false, 'acct-admin-message');
+        try {
+          await loadMailStatus();
+        } catch (error) {
+          showPlanMessage(`Kampagne gelöscht, aber die Liste konnte nicht aktualisiert werden: ${error.message}`, true, 'acct-admin-message');
+        }
+      });
+      buttons.append(editButton, deleteButton);
+      action.append(buttons);
     }
     row.append(action);
     return row;
   });
   schedule.replaceChildren(header, ...rows);
+  window.lucide?.createIcons();
 }
 
 function toDateTimeLocal(timestamp) {
@@ -1457,20 +1733,211 @@ function toDateTimeLocal(timestamp) {
   return local.toISOString().slice(0, 16);
 }
 
+function formatSalesDate(value) {
+  const [year, month, day] = value.split('-').map(Number);
+  if (!year || !month || !day) return 'Datum wählen';
+  return new Intl.DateTimeFormat(getAccountLocale(), {
+    day: 'numeric', month: 'short', year: 'numeric'
+  }).format(new Date(year, month - 1, day, 12));
+}
+
+function installSalesCalendarListeners() {
+  if (salesCalendarListenersInitialized) return;
+  salesCalendarListenersInitialized = true;
+  document.addEventListener('pointerdown', event => {
+    if (activeSalesCalendar && !activeSalesCalendar.group.contains(event.target)) {
+      activeSalesCalendar.close();
+    }
+  }, true);
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && activeSalesCalendar) {
+      event.preventDefault();
+      activeSalesCalendar.close(true);
+    }
+  });
+}
+
+function createSalesDateTimeControl(timestamp, label, disabled = false, limits = {}) {
+  const value = toDateTimeLocal(timestamp);
+  const group = document.createElement('div');
+  group.className = 'account-sales-schedule-datetime';
+  group.setAttribute('role', 'group');
+  group.setAttribute('aria-label', label);
+  installSalesCalendarListeners();
+
+  const minTimestamp = Number.isSafeInteger(limits.minTimestamp)
+    ? limits.minTimestamp
+    : Date.now();
+  const maxTimestamp = Number.isSafeInteger(limits.maxTimestamp)
+    ? limits.maxTimestamp
+    : null;
+  const minDate = toDateTimeLocal(minTimestamp).slice(0, 10);
+  const maxDate = maxTimestamp === null ? null : toDateTimeLocal(maxTimestamp).slice(0, 10);
+  let selectedDate = value.slice(0, 10);
+  let displayedMonth = selectedDate
+    ? new Date(Number(selectedDate.slice(0, 4)), Number(selectedDate.slice(5, 7)) - 1, 1)
+    : new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+  const dateButton = document.createElement('button');
+  dateButton.type = 'button';
+  dateButton.className = 'account-sales-date-trigger';
+  dateButton.disabled = disabled;
+  dateButton.setAttribute('aria-haspopup', 'dialog');
+  dateButton.setAttribute('aria-expanded', 'false');
+  dateButton.setAttribute('aria-label', `${label} – Datum`);
+  const dateIcon = document.createElement('i');
+  dateIcon.dataset.lucide = 'calendar-days';
+  dateIcon.setAttribute('aria-hidden', 'true');
+  const dateText = document.createElement('span');
+  dateText.textContent = formatSalesDate(selectedDate);
+  dateButton.append(dateIcon, dateText);
+
+  const calendar = document.createElement('div');
+  calendar.className = 'account-sales-calendar';
+  calendar.hidden = true;
+  calendar.setAttribute('role', 'dialog');
+  calendar.setAttribute('aria-label', `${label} – Kalender`);
+  const calendarHeader = document.createElement('div');
+  calendarHeader.className = 'account-sales-calendar-header';
+  const monthLabel = document.createElement('strong');
+  const createMonthButton = (iconName, ariaLabel, offset) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'account-sales-calendar-nav';
+    button.setAttribute('aria-label', ariaLabel);
+    const icon = document.createElement('i');
+    icon.dataset.lucide = iconName;
+    icon.setAttribute('aria-hidden', 'true');
+    button.appendChild(icon);
+    button.addEventListener('click', () => {
+      displayedMonth = new Date(displayedMonth.getFullYear(), displayedMonth.getMonth() + offset, 1);
+      renderCalendar();
+    });
+    return button;
+  };
+  const previousMonth = createMonthButton('chevron-left', 'Vorheriger Monat', -1);
+  const nextMonth = createMonthButton('chevron-right', 'Nächster Monat', 1);
+  calendarHeader.append(previousMonth, monthLabel, nextMonth);
+  const weekdayRow = document.createElement('div');
+  weekdayRow.className = 'account-sales-calendar-weekdays';
+  const weekdays = window.getAppLanguage?.() === 'en'
+    ? ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su']
+    : ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+  weekdays.forEach(day => {
+    const cell = document.createElement('span');
+    cell.textContent = day;
+    weekdayRow.appendChild(cell);
+  });
+  const dayGrid = document.createElement('div');
+  dayGrid.className = 'account-sales-calendar-days';
+  calendar.append(calendarHeader, weekdayRow, dayGrid);
+
+  const closeCalendar = (restoreFocus = false) => {
+    calendar.hidden = true;
+    dateButton.setAttribute('aria-expanded', 'false');
+    if (activeSalesCalendar?.group === group) activeSalesCalendar = null;
+    if (restoreFocus) dateButton.focus();
+  };
+  const renderCalendar = () => {
+    monthLabel.textContent = new Intl.DateTimeFormat(getAccountLocale(), {
+      month: 'long', year: 'numeric'
+    }).format(displayedMonth);
+    const firstWeekday = (displayedMonth.getDay() + 6) % 7;
+    const daysInMonth = new Date(displayedMonth.getFullYear(), displayedMonth.getMonth() + 1, 0).getDate();
+    const today = new Date();
+    const todayValue = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    const cells = Array.from({ length: firstWeekday }, () => {
+      const empty = document.createElement('span');
+      empty.setAttribute('aria-hidden', 'true');
+      return empty;
+    });
+    for (let day = 1; day <= daysInMonth; day++) {
+      const dateValue = `${displayedMonth.getFullYear()}-${String(displayedMonth.getMonth() + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'account-sales-calendar-day';
+      button.textContent = String(day);
+      button.setAttribute('aria-label', formatSalesDate(dateValue));
+      button.setAttribute('aria-pressed', String(dateValue === selectedDate));
+      button.disabled = disabled || dateValue < minDate ||
+        (maxDate !== null && dateValue > maxDate);
+      if (dateValue === todayValue) button.classList.add('is-today');
+      button.addEventListener('click', () => {
+        selectedDate = dateValue;
+        dateText.textContent = formatSalesDate(selectedDate);
+        closeCalendar();
+        dateButton.focus();
+        group.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      cells.push(button);
+    }
+    dayGrid.replaceChildren(...cells);
+  };
+  renderCalendar();
+  dateButton.addEventListener('click', () => {
+    if (!calendar.hidden) {
+      closeCalendar();
+      return;
+    }
+    if (activeSalesCalendar) activeSalesCalendar.close();
+    displayedMonth = selectedDate
+      ? new Date(Number(selectedDate.slice(0, 4)), Number(selectedDate.slice(5, 7)) - 1, 1)
+      : new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+    renderCalendar();
+    calendar.hidden = false;
+    dateButton.setAttribute('aria-expanded', 'true');
+    activeSalesCalendar = { group, close: closeCalendar };
+  });
+
+  const createTimeSelect = (ariaLabel, selectedValue, values) => {
+    const select = document.createElement('select');
+    select.setAttribute('aria-label', ariaLabel);
+    for (const value of values) {
+      const option = document.createElement('option');
+      option.value = value;
+      option.textContent = value;
+      select.appendChild(option);
+    }
+    select.value = selectedValue;
+    select.disabled = disabled;
+    return select;
+  };
+  const hour = createTimeSelect(`${label} – Stunde`, value.slice(11, 13), SALES_HOUR_OPTIONS);
+  const minute = createTimeSelect(`${label} – Minute`, value.slice(14, 16), SALES_MINUTE_OPTIONS);
+  const timeControl = document.createElement('div');
+  timeControl.className = 'account-sales-time-control';
+  const timeSeparator = document.createElement('span');
+  timeSeparator.textContent = ':';
+  timeSeparator.setAttribute('aria-hidden', 'true');
+  timeControl.append(hour, timeSeparator, minute);
+  group.append(dateButton, timeControl, calendar);
+  return {
+    group, dateButton, hour, minute,
+    get date() { return selectedDate; },
+    initialDate: selectedDate,
+    initialHour: hour.value,
+    initialMinute: minute.value,
+    closeCalendar
+  };
+}
+
 function replaceSalesScheduleRowWithEditor(row, item) {
   const editor = document.createElement('form');
   editor.className = 'account-sales-schedule-editor';
   editor.setAttribute('role', 'row');
-  const start = document.createElement('input');
-  start.type = 'datetime-local';
-  start.required = true;
-  start.value = toDateTimeLocal(item.starts_at);
-  start.disabled = Number(item.starts_at) <= Date.now();
-  const end = document.createElement('input');
-  end.type = 'datetime-local';
-  end.required = true;
-  end.value = toDateTimeLocal(item.expires_at);
+  const createField = (labelText, control) => {
+    const label = document.createElement('label');
+    label.className = 'account-sales-schedule-editor-field';
+    label.dataset.label = labelText;
+    label.appendChild(control);
+    return label;
+  };
+  const start = createSalesDateTimeControl(
+    item.starts_at, 'Kampagnenstart',
+    item.created_by === 'automatic' && Number(item.starts_at) <= Date.now()
+  );
+  const end = createSalesDateTimeControl(item.expires_at, 'Kampagnenende');
   const level = document.createElement('select');
+  level.setAttribute('aria-label', 'Rabattstufe');
   const levelValues = item.level === 'dynamic'
     ? ['standard', 'flash', 'mega', 'dynamic']
     : ['standard', 'flash', 'mega'];
@@ -1481,19 +1948,13 @@ function replaceSalesScheduleRowWithEditor(row, item) {
     level.append(option);
   }
   level.value = item.level;
-  const audience = document.createElement('select');
-  for (const [value, label] of [['all', 'Free & Plus'], ['free', 'Free'], ['plus', 'Plus']]) {
-    const option = document.createElement('option');
-    option.value = value;
-    option.textContent = label;
-    audience.append(option);
-  }
-  audience.value = item.audience || 'all';
   const reason = document.createElement('input');
   reason.type = 'text';
-  reason.maxLength = 200;
+  reason.maxLength = 180;
   reason.value = item.reason || '';
   reason.placeholder = 'Grund';
+  reason.setAttribute('aria-label', 'Kampagnen-Grund');
+  const initialReasonValue = reason.value;
   const actions = document.createElement('div');
   actions.className = 'account-sales-schedule-editor-actions';
   const save = document.createElement('button');
@@ -1505,22 +1966,56 @@ function replaceSalesScheduleRowWithEditor(row, item) {
   cancel.className = 'account-sales-schedule-cancel';
   cancel.textContent = 'Abbrechen';
   cancel.addEventListener('click', () => {
+    if (activeSalesCalendar?.group === start.group || activeSalesCalendar?.group === end.group) {
+      activeSalesCalendar.close();
+    }
+    disposeAdminSelects(editor);
     editor.replaceWith(row);
   });
   actions.append(save, cancel);
-  editor.append(start, end, level, audience, reason, actions);
+  editor.append(
+    createField('Start', start.group),
+    createField('Ende', end.group),
+    createField('Rabatt', level),
+    createField('Grund', reason),
+    actions
+  );
+  row.replaceWith(editor);
+  enhanceAdminSelect(level);
+  enhanceAdminSelect(start.hour);
+  enhanceAdminSelect(start.minute);
+  enhanceAdminSelect(end.hour);
+  enhanceAdminSelect(end.minute);
   editor.addEventListener('submit', async event => {
     event.preventDefault();
-    const startsAt = new Date(start.value).getTime();
-    const expiresAt = new Date(end.value).getTime();
+    const startChanged = !start.hour.disabled &&
+      (start.date !== start.initialDate || start.hour.value !== start.initialHour ||
+        start.minute.value !== start.initialMinute);
+    const endChanged = end.date !== end.initialDate ||
+      end.hour.value !== end.initialHour || end.minute.value !== end.initialMinute;
+    const originalStartsAt = Number(item.starts_at);
+    const originalExpiresAt = Number(item.expires_at);
+    const originalDurationHours = (originalExpiresAt - originalStartsAt) / 3600000;
+    const parseDateTime = (control, originalTimestamp) => {
+      if (!control.date || !control.hour.value || !control.minute.value) return NaN;
+      const selectedMinute = new Date(
+        `${control.date}T${control.hour.value}:${control.minute.value}`
+      ).getTime();
+      return selectedMinute + (originalTimestamp % 60000);
+    };
+    const startsAt = startChanged ? parseDateTime(start, originalStartsAt) : originalStartsAt;
+    let expiresAt = endChanged ? parseDateTime(end, originalExpiresAt) : originalExpiresAt;
+    if (startChanged && !endChanged) expiresAt = startsAt + originalDurationHours * 3600000;
     const durationHours = (expiresAt - startsAt) / 3600000;
-    if (!Number.isSafeInteger(startsAt) || !Number.isInteger(durationHours) ||
+    if (!Number.isSafeInteger(startsAt) || !Number.isSafeInteger(expiresAt) ||
+        !Number.isInteger(durationHours) ||
         durationHours < 12 || durationHours > 168 || durationHours % 12 !== 0) {
       showPlanMessage('Der Kampagnenzeitraum muss 12 bis 168 Stunden dauern und in 12-Stunden-Schritten liegen.', true, 'acct-admin-message');
       return;
     }
     setBusy(save, true, '…');
     try {
+      const reasonChanged = reason.value.trim() !== initialReasonValue.trim();
       await accountApi('/admin/sales-campaign', {
         method: 'POST',
         body: {
@@ -1529,8 +2024,7 @@ function replaceSalesScheduleRowWithEditor(row, item) {
           level: level.value,
           startsAt,
           durationHours,
-          audience: audience.value,
-          reason: reason.value.trim()
+          ...((reasonChanged || !item.title) ? { reason: reason.value.trim() } : {})
         }
       });
       showPlanMessage('Kampagne gespeichert.', false, 'acct-admin-message');
@@ -1540,7 +2034,7 @@ function replaceSalesScheduleRowWithEditor(row, item) {
       setBusy(save, false);
     }
   });
-  row.replaceWith(editor);
+  window.lucide?.createIcons();
 }
 
 function addCell(row, text, className = '') {
@@ -1564,6 +2058,25 @@ function createTierSelect(selectedTier) {
   return select;
 }
 
+function setAdminIconButton(button, iconName, label) {
+  button.classList.add('account-admin-icon-button');
+  button.setAttribute('aria-label', label);
+  button.title = label;
+  const icon = document.createElement('i');
+  icon.dataset.lucide = iconName;
+  icon.setAttribute('aria-hidden', 'true');
+  button.replaceChildren(icon);
+  if (button.isConnected) window.lucide?.createIcons();
+}
+
+function createAdminIconButton(iconName, label, extraClass = '') {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = `smodal-btn account-admin-icon-button ${extraClass}`.trim();
+  setAdminIconButton(button, iconName, label);
+  return button;
+}
+
 function buildAdminUserRow(user) {
   const row = document.createElement('tr');
   row.dataset.adminSearch = normalizeSupportSearch([
@@ -1572,20 +2085,51 @@ function buildAdminUserRow(user) {
   const accountCell = document.createElement('td');
   const email = document.createElement('span');
   email.className = 'account-admin-user-email';
-  email.textContent = user.email || '(keine E-Mail)';
+  email.textContent = user.email || user.uid;
+  email.title = user.email || user.uid;
   const uid = document.createElement('span');
   uid.className = 'account-admin-user-id';
   uid.textContent = user.uid;
+  uid.title = user.uid;
   accountCell.append(email, uid);
   row.appendChild(accountCell);
 
-  const tierCell = document.createElement('td');
-  const tierLabel = document.createElement('div');
+  const usageCell = document.createElement('td');
+  usageCell.className = 'account-admin-usage';
+  for (const [label, value] of [
+    ['Heute', formatNumber(Number(user.tokensToday) || 0)],
+    ['30 Tage', formatNumber(Number(user.tokens30d) || 0)]
+  ]) {
+    const metric = document.createElement('div');
+    metric.className = 'account-admin-usage-metric';
+    const metricLabel = document.createElement('span');
+    metricLabel.textContent = label;
+    const metricValue = document.createElement('strong');
+    metricValue.textContent = value;
+    metric.append(metricLabel, metricValue);
+    usageCell.appendChild(metric);
+  }
+  row.appendChild(usageCell);
+
+  const actionsCell = document.createElement('td');
+  actionsCell.className = 'account-admin-actions-cell';
+  const actionLayout = document.createElement('div');
+  actionLayout.className = 'account-admin-action-layout';
+  const actionButtons = document.createElement('div');
+  actionButtons.className = 'account-admin-action-buttons';
+
+  const tierGroup = document.createElement('div');
+  tierGroup.className = 'account-admin-action-group account-admin-tier-action';
+  const tierHeading = document.createElement('strong');
+  tierHeading.className = 'account-admin-action-heading account-admin-visually-hidden';
+  tierHeading.textContent = 'Tarif';
   const tierName = ({ free: 'Free', plus: 'Plus', pro: 'Pro' })[user.tier] || 'Free';
-  tierLabel.textContent = `${tierName} · ${user.tierExpiresAt ? `aktiv bis ${formatDate(user.tierExpiresAt)}` : 'unbefristet'}`;
+  const tierStatus = `${tierName} · ${user.tierExpiresAt ? `aktiv bis ${formatDate(user.tierExpiresAt)}` : 'unbefristet'}`;
   const tierControls = document.createElement('div');
   tierControls.className = 'account-admin-row-controls';
   const select = createTierSelect(user.tier);
+  select.setAttribute('aria-label', `Tarif für ${user.email || user.uid}`);
+  select.title = tierStatus;
   const duration = document.createElement('input');
   duration.type = 'number';
   duration.min = '0';
@@ -1594,10 +2138,10 @@ function buildAdminUserRow(user) {
   duration.value = '365';
   duration.title = 'Laufzeit in Tagen (0 = unbefristet)';
   duration.setAttribute('aria-label', 'Tariflaufzeit in Tagen (0 = unbefristet)');
-  const saveTier = document.createElement('button');
-  saveTier.type = 'button';
-  saveTier.className = 'smodal-btn';
-  saveTier.textContent = 'Setzen';
+  const durationUnit = document.createElement('span');
+  durationUnit.className = 'account-admin-control-unit';
+  durationUnit.textContent = 'Tage';
+  const saveTier = createAdminIconButton('save', 'Tarif setzen');
   saveTier.addEventListener('click', async () => {
     const durationDays = Number(duration.value);
     if (duration.value.trim() === '' || !Number.isInteger(durationDays) || durationDays < 0 || durationDays > 36500) {
@@ -1616,16 +2160,16 @@ function buildAdminUserRow(user) {
       showPlanMessage(error.message, true, 'acct-admin-message');
     } finally {
       setBusy(saveTier, false);
+      setAdminIconButton(saveTier, 'save', 'Tarif setzen');
     }
   });
-  tierControls.append(select, duration, saveTier);
+  tierControls.append(select, duration, durationUnit);
   enhanceAdminSelect(select);
   enhanceAdminNumberInput(duration);
+  actionButtons.appendChild(saveTier);
+  tierGroup.append(tierHeading, tierControls);
   if (user.tier !== 'free') {
-    const revokeTier = document.createElement('button');
-    revokeTier.type = 'button';
-    revokeTier.className = 'smodal-btn';
-    revokeTier.textContent = 'Tarif zurückrufen';
+    const revokeTier = createAdminIconButton('rotate-ccw', 'Tarif zurückrufen', 'account-admin-revoke-tier');
     revokeTier.addEventListener('click', async () => {
       const confirmed = await window.showConfirmationDialog({
         title: 'Tarif zurücksetzen?',
@@ -1646,19 +2190,28 @@ function buildAdminUserRow(user) {
         showPlanMessage(error.message, true, 'acct-admin-message');
       } finally {
         setBusy(revokeTier, false);
+        setAdminIconButton(revokeTier, 'rotate-ccw', 'Tarif zurückrufen');
       }
     });
-    tierControls.appendChild(revokeTier);
+    actionButtons.appendChild(revokeTier);
+  } else {
+    const revokePlaceholder = document.createElement('span');
+    revokePlaceholder.className = 'account-admin-action-button-placeholder';
+    revokePlaceholder.setAttribute('aria-hidden', 'true');
+    actionButtons.appendChild(revokePlaceholder);
   }
-  tierCell.append(tierLabel, tierControls);
-  row.appendChild(tierCell);
 
-  addCell(row, formatNumber(Number(user.tokensToday) || 0));
-  addCell(row, formatNumber(Number(user.tokens30d) || 0));
-
-  const bonusCell = document.createElement('td');
+  const bonusGroup = document.createElement('div');
+  bonusGroup.className = 'account-admin-action-group account-admin-bonus-action';
+  const bonusHeading = document.createElement('strong');
+  bonusHeading.className = 'account-admin-action-heading account-admin-visually-hidden';
+  bonusHeading.textContent = 'Tagesbonus';
   const bonusLabel = document.createElement('div');
-  bonusLabel.textContent = `Bonus heute: ${formatNumber(Number(user.bonusToday) || 0)} Tokens`;
+  bonusLabel.className = 'account-admin-bonus-summary';
+  const currentBonus = formatNumber(Number(user.bonusToday) || 0);
+  bonusLabel.textContent = `B ${currentBonus}`;
+  bonusLabel.title = `Aktueller Tagesbonus: ${currentBonus} Tokens`;
+  bonusLabel.setAttribute('aria-label', bonusLabel.title);
   const bonusControls = document.createElement('div');
   bonusControls.className = 'account-admin-row-controls account-admin-credit-controls';
   const bonusAmount = document.createElement('input');
@@ -1668,10 +2221,11 @@ function buildAdminUserRow(user) {
   bonusAmount.step = '1';
   bonusAmount.value = '10000';
   bonusAmount.setAttribute('aria-label', 'Bonus-Tokens für heute');
-  const grantBonus = document.createElement('button');
-  grantBonus.type = 'button';
-  grantBonus.className = 'smodal-btn';
-  grantBonus.textContent = 'Bonus für heute';
+  bonusAmount.title = `Bonus-Tokens für heute; aktuell: ${currentBonus}`;
+  const bonusUnit = document.createElement('span');
+  bonusUnit.className = 'account-admin-control-unit';
+  bonusUnit.textContent = 'Tokens';
+  const grantBonus = createAdminIconButton('circle-plus', 'Tagesbonus gutschreiben');
   grantBonus.addEventListener('click', async () => {
     const value = Number(bonusAmount.value);
     if (!Number.isInteger(value) || value < 1 || value > 5000000) {
@@ -1687,24 +2241,28 @@ function buildAdminUserRow(user) {
       showPlanMessage(error.message, true, 'acct-admin-message');
     } finally {
       setBusy(grantBonus, false);
+      setAdminIconButton(grantBonus, 'circle-plus', 'Tagesbonus gutschreiben');
     }
   });
-  bonusControls.append(bonusAmount, grantBonus);
+  bonusControls.append(bonusAmount, bonusUnit);
   enhanceAdminNumberInput(bonusAmount);
-  bonusCell.append(bonusLabel, bonusControls);
-  row.appendChild(bonusCell);
+  bonusGroup.append(bonusHeading, bonusLabel, bonusControls);
+  actionButtons.appendChild(grantBonus);
 
-  const actionsCell = document.createElement('td');
+  const accountAction = document.createElement('div');
+  accountAction.className = 'account-admin-account-action';
   if (user.isAdmin) {
     const protectedLabel = document.createElement('span');
-    protectedLabel.className = 'account-admin-protected';
-    protectedLabel.textContent = 'Admin geschützt';
-    actionsCell.appendChild(protectedLabel);
+    protectedLabel.className = 'account-admin-protected account-admin-icon-button';
+    protectedLabel.title = 'Admin geschützt';
+    protectedLabel.setAttribute('aria-label', 'Admin geschützt');
+    const protectedIcon = document.createElement('i');
+    protectedIcon.dataset.lucide = 'shield-check';
+    protectedIcon.setAttribute('aria-hidden', 'true');
+    protectedLabel.appendChild(protectedIcon);
+    accountAction.appendChild(protectedLabel);
   } else {
-    const deleteAccount = document.createElement('button');
-    deleteAccount.type = 'button';
-    deleteAccount.className = 'smodal-btn danger';
-    deleteAccount.textContent = 'Konto löschen';
+    const deleteAccount = createAdminIconButton('trash-2', 'Konto löschen', 'danger');
     deleteAccount.addEventListener('click', async () => {
       const label = user.email || user.uid;
       const confirmed = await window.showConfirmationDialog({
@@ -1726,16 +2284,23 @@ function buildAdminUserRow(user) {
         showPlanMessage(error.message, true, 'acct-admin-message');
       } finally {
         setBusy(deleteAccount, false);
+        const deletionIcon = deletionState === 'complete' ? 'check'
+          : deletionState === 'processing' ? 'clock-3' : 'trash-2';
+        const deletionLabel = deletionState === 'complete' ? 'Konto gelöscht'
+          : deletionState === 'processing' ? 'Löschung läuft' : 'Konto löschen';
+        setAdminIconButton(deleteAccount, deletionIcon, deletionLabel);
         if (deletionState) {
-          deleteAccount.textContent = deletionState === 'complete' ? 'Konto gelöscht' : 'Löschung läuft';
           deleteAccount.disabled = true;
         }
       }
       if (deletionState === 'complete') await loadAdminUsers();
       if (deletionMessage) showPlanMessage(deletionMessage, false, 'acct-admin-message');
     });
-    actionsCell.appendChild(deleteAccount);
+    accountAction.appendChild(deleteAccount);
   }
+  actionButtons.appendChild(accountAction);
+  actionLayout.append(tierGroup, bonusGroup, actionButtons);
+  actionsCell.appendChild(actionLayout);
   row.appendChild(actionsCell);
   return row;
 }
@@ -1842,7 +2407,7 @@ async function loadAdminUsers() {
     if (!users.length) {
       const row = document.createElement('tr');
       const cell = document.createElement('td');
-      cell.colSpan = 5;
+      cell.colSpan = 3;
       cell.className = 'account-admin-empty';
       cell.textContent = 'Noch keine aktiven Nutzerkonten.';
       row.appendChild(cell);
@@ -1850,6 +2415,7 @@ async function loadAdminUsers() {
     } else {
       users.forEach(user => tbody.appendChild(buildAdminUserRow(user)));
     }
+    window.lucide?.createIcons();
     filterAdminUsers();
     await Promise.all([loadMailStatus(), loadGiftCodes(user.uid)]);
     showPlanMessage(`${users.length} Konten geladen.`, false, 'acct-admin-message');
@@ -1867,7 +2433,7 @@ function resizeSupportComposerTextarea(textarea) {
     textarea.style.overflowY = 'hidden';
     return;
   }
-  const maxHeight = 120;
+  const maxHeight = 160;
   textarea.style.height = 'auto';
   const height = Math.min(textarea.scrollHeight, maxHeight);
   textarea.style.height = `${height}px`;
@@ -1895,12 +2461,15 @@ function openPlanRequest(tier) {
   if (!planInput || !messageInput) return;
   planInput.value = tier;
   messageInput.value = window.getAppLanguage?.() === 'en'
-    ? `I would like to request uMate ${tier.toUpperCase()}. Please tell me how to complete the purchase and activate my plan.`
-    : `Ich möchte uMate ${tier.toUpperCase()} anfragen. Bitte teile mir mit, wie ich den Tarif bezahlen und aktivieren kann.`;
-  resizeSupportComposerTextarea(messageInput);
+    ? `I would like to request the uWrite ${tier.toUpperCase()} plan. Please tell me how to complete the purchase and activate my plan.`
+    : `Ich möchte das uWrite ${tier.toUpperCase()}-Angebot nutzen. Bitte teile mir mit, wie ich den Tarif buchen kann.`;
+  window.openSettings?.();
   updateSupportSendButton(document.getElementById('acct-support-thread-form'), messageInput);
   window.showSettingsPage?.('support');
-  messageInput.focus();
+  requestAnimationFrame(() => {
+    resizeSupportComposerTextarea(messageInput);
+    messageInput.focus();
+  });
 }
 
 function initializeAccountPlanUi() {
@@ -1922,6 +2491,46 @@ function initializeAccountPlanUi() {
       window.showToast?.(message);
     }
   });
+  if (!saleSpotlightListenersInitialized) {
+    saleSpotlightListenersInitialized = true;
+    document.getElementById('txt')?.addEventListener('blur', showPendingSaleSpotlight);
+    document.getElementById('sale-spotlight-close')?.addEventListener('click', () => {
+      document.getElementById('sale-spotlight-dialog')?.close('dismiss');
+    });
+    document.getElementById('sale-spotlight-dialog')?.addEventListener('close', async event => {
+      const dialog = event.currentTarget;
+      const campaignId = dialog.dataset.campaignId;
+      const uid = dialog.dataset.saleUid;
+      const requestTier = dialog.dataset.requestTier;
+      delete dialog.dataset.campaignId;
+      delete dialog.dataset.saleUid;
+      delete dialog.dataset.expiresAt;
+      delete dialog.dataset.serverNow;
+      delete dialog.dataset.requestTier;
+      if (saleSpotlightTimer) clearInterval(saleSpotlightTimer);
+      saleSpotlightTimer = null;
+      if (!campaignId || !uid) return;
+      try {
+        window.localStorage.setItem(`uwrite-sale-dismissed:${uid}`, campaignId);
+      } catch (error) {
+        console.warn('uWrite: Sale-Hinweis konnte nicht lokal gespeichert werden.', error);
+      }
+      try {
+        const consent = document.getElementById('acct-marketing-consent');
+        await accountApi('/marketing/preferences', {
+          method: 'POST',
+          body: {
+            marketingConsent: consent?.checked === true,
+            language: window.getAppLanguage?.() === 'en' ? 'en' : 'de',
+            dismissedSaleCampaignId: campaignId
+          }
+        });
+      } catch (error) {
+        console.warn('uWrite: Sale-Hinweis konnte nicht kontoweit gespeichert werden.', error);
+      }
+      if (requestTier) openPlanRequest(requestTier);
+    });
+  }
 
   let supportRequestId = null;
   const supportForm = document.getElementById('acct-support-thread-form');
@@ -2123,24 +2732,92 @@ function initializeAccountPlanUi() {
   });
 
   const campaignForm = document.getElementById('acct-sales-campaign-form');
+  const campaignStartHost = document.getElementById('acct-sales-campaign-start');
+  const campaignEndHost = document.getElementById('acct-sales-campaign-end');
+  let campaignStart = null;
+  let campaignEnd = null;
+  const resetManualCampaignDateTimes = () => {
+    if (activeSalesCalendar &&
+        (activeSalesCalendar.group === campaignStart?.group ||
+          activeSalesCalendar.group === campaignEnd?.group)) {
+      activeSalesCalendar.close();
+    }
+    if (campaignStartHost) disposeAdminSelects(campaignStartHost);
+    if (campaignEndHost) disposeAdminSelects(campaignEndHost);
+    const now = Date.now();
+    const firstFutureMinute = Math.ceil((now + 60000) / 60000) * 60000;
+    campaignStart = createSalesDateTimeControl(
+      firstFutureMinute,
+      'Kampagnenstart',
+      false,
+      { minTimestamp: now, maxTimestamp: now + MAX_SALES_CAMPAIGN_START_DELAY_MS }
+    );
+    campaignEnd = createSalesDateTimeControl(
+      firstFutureMinute + 72 * 60 * 60 * 1000,
+      'Kampagnenende',
+      false,
+      { minTimestamp: now, maxTimestamp: now + MAX_SALES_CAMPAIGN_START_DELAY_MS + 168 * 60 * 60 * 1000 }
+    );
+    campaignStartHost?.replaceChildren(campaignStart.group);
+    campaignEndHost?.replaceChildren(campaignEnd.group);
+    enhanceAdminSelect(campaignStart.hour);
+    enhanceAdminSelect(campaignStart.minute);
+    enhanceAdminSelect(campaignEnd.hour);
+    enhanceAdminSelect(campaignEnd.minute);
+    window.lucide?.createIcons();
+  };
+  if (campaignForm && campaignStartHost && campaignEndHost) resetManualCampaignDateTimes();
   campaignForm?.addEventListener('change', () => {
     campaignRequestId = null;
   });
   campaignForm?.addEventListener('submit', async event => {
     event.preventDefault();
     const level = document.getElementById('acct-sales-campaign-level')?.value;
+    const reasonInput = document.getElementById('acct-sales-campaign-reason');
+    const reason = reasonInput?.value.trim() || '';
+    if (!reason) {
+      showPlanMessage('Bitte gib einen Anlass für den KI-Titel ein.', true, 'acct-admin-message');
+      reasonInput?.focus();
+      return;
+    }
+    const startsAt = campaignStart
+      ? new Date(
+        `${campaignStart.date}T${campaignStart.hour.value}:${campaignStart.minute.value}`
+      ).getTime()
+      : NaN;
+    const expiresAt = campaignEnd
+      ? new Date(
+        `${campaignEnd.date}T${campaignEnd.hour.value}:${campaignEnd.minute.value}`
+      ).getTime()
+      : NaN;
+    const now = Date.now();
+    if (!Number.isSafeInteger(startsAt) ||
+        startsAt <= now || startsAt > now + MAX_SALES_CAMPAIGN_START_DELAY_MS) {
+      showPlanMessage('Bitte wähle einen zukünftigen Startzeitpunkt innerhalb der nächsten 90 Tage.', true, 'acct-admin-message');
+      campaignStart?.group.querySelector('.account-admin-select-trigger')?.focus();
+      return;
+    }
+    const durationHours = (expiresAt - startsAt) / 3600000;
+    if (!Number.isSafeInteger(expiresAt) || !Number.isInteger(durationHours) ||
+        durationHours < 12 || durationHours > 168 || durationHours % 12 !== 0) {
+      showPlanMessage('Das Kampagnenende muss 12 bis 168 Stunden nach dem Start liegen, in 12-Stunden-Schritten.', true, 'acct-admin-message');
+      campaignEnd?.group.querySelector('.account-admin-select-trigger')?.focus();
+      return;
+    }
     const confirmation = window.getAppLanguage?.() === 'en'
-      ? `Start the ${level} campaign for Plus and Pro and queue eligible users who opted in?`
-      : `Plus und Pro gemeinsam reduzieren (${level}) und berechtigte Nutzer mit Einwilligung benachrichtigen?`;
+      ? `Create a short AI title from “${reason}” and run the ${level} campaign for Plus and Pro from ${formatDateTime(startsAt)} to ${formatDateTime(expiresAt)}?`
+      : `Aus dem Anlass „${reason}“ einen kurzen KI-Titel erstellen und Plus sowie Pro (${level}) von ${formatDateTime(startsAt)} bis ${formatDateTime(expiresAt)} reduzieren?`;
     if (!window.confirm(confirmation)) return;
     const button = campaignForm.querySelector('button[type="submit"]');
     setBusy(button, true, '…');
     try {
       campaignRequestId ||= createUMateId();
       const result = await accountApi('/admin/sales-campaign', {
-        method: 'POST', body: { level, requestId: campaignRequestId }
+        method: 'POST', body: { level, reason, startsAt, durationHours, requestId: campaignRequestId }
       });
       campaignRequestId = null;
+      if (reasonInput) reasonInput.value = '';
+      resetManualCampaignDateTimes();
       showPlanMessage(window.getAppLanguage?.() === 'en'
         ? `${result.queued} eligible users queued.`
         : `${result.queued} berechtigte Nutzer eingereiht.`, false, 'acct-admin-message');

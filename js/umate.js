@@ -1143,7 +1143,7 @@ function updatePlanRequestControls(currentTier) {
 
 function updateAccountQuotaMeter() {
   const section = document.getElementById('acct-ai-quota-section');
-  const headerBrandName = document.getElementById('header-brand-name');
+  const headerPlanBadge = document.getElementById('header-plan-badge');
   let user = null;
   try { user = getUMateAuth(); } catch {}
   const isVisible = Boolean(section && user && state.quota.known && state.quotaUserId === user.uid);
@@ -1151,10 +1151,9 @@ function updateAccountQuotaMeter() {
   const currentTier = isVisible ? normalizeUMateTier(state.quota) : null;
   updatePlanRequestControls(currentTier);
   if (!isVisible) {
-    if (headerBrandName && user && headerBrandName.dataset.planUid &&
-        headerBrandName.dataset.planUid !== user.uid) {
-      headerBrandName.textContent = 'uWrite';
-      headerBrandName.dataset.planUid = '';
+    if (headerPlanBadge && user && headerPlanBadge.dataset.planUid &&
+        headerPlanBadge.dataset.planUid !== user.uid) {
+      window.setHeaderPlanTier?.('free', '');
     }
     return;
   }
@@ -1202,12 +1201,7 @@ function updateAccountQuotaMeter() {
       accountCard.textContent=tierName;
     }
   }
-  if(headerBrandName){
-    headerBrandName.textContent=state.quota.tier==='free'
-      ? 'uWrite'
-      : `uWrite ${state.quota.tier==='pro'?'Pro':'Plus'}`;
-    headerBrandName.dataset.planUid=user.uid;
-  }
+  window.setHeaderPlanTier?.(state.quota.tier, user.uid);
   if (reset) reset.textContent = getDailyResetLabel();
   [[bar, dailyPercentage], [weeklyBar, weeklyPercentage]].forEach(([fill, percentage]) => {
     if (!fill) return;
@@ -3623,14 +3617,13 @@ window.addEventListener('uwrite-language-change', () => {
 });
 
 window.addEventListener('uwrite-auth-change', () => {
-  const headerBrandName = document.getElementById('header-brand-name');
-  if (!headerBrandName) return;
+  const headerPlanBadge = document.getElementById('header-plan-badge');
+  if (!headerPlanBadge) return;
   let user = null;
   try { user = getUMateAuth(); } catch {}
   if ((!user && navigator.onLine) ||
-      (user && headerBrandName.dataset.planUid && headerBrandName.dataset.planUid !== user.uid)) {
-    headerBrandName.textContent = 'uWrite';
-    headerBrandName.dataset.planUid = '';
+      (user && headerPlanBadge.dataset.planUid && headerPlanBadge.dataset.planUid !== user.uid)) {
+    window.setHeaderPlanTier?.('free', '');
   }
 });
 

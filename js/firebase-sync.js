@@ -59,6 +59,7 @@ let fbListenerUid = null;
 let syncTimer = null;
 let _manualEditTimer  = null; // 10-s debounce for manual Einrichten-tab changes
 let _glyphSyncTimer = null; // separate debounce for glyph-only cloud syncs
+let _firebasePushPromise = null;
 let fbReady = false;
 
 // ── FIREBASE LOAD ──────────────────────────────────────────
@@ -80,6 +81,7 @@ function markGlyphChanges(characters){
   _dirty.glyphs=_dirtyGlyphKeys.size>0;
   localStorage.setItem('mw-glyphs-dirty',_dirty.glyphs?'1':'0');
   persistDirtyGlyphKeys();
+  window.dispatchEvent(new CustomEvent('uwrite-local-glyph-change'));
 }
 
 function clearDirtyGlyphChanges(characters){
@@ -371,6 +373,7 @@ async function loadFromFirebase(){
     if(profileLoadSucceeded){
       window.maybeShowEmptyGlyphTutorial?.();
       window.maybeShowRealisticWritePrompt?.();
+      window.dispatchEvent(new CustomEvent('firebaseProfileLoaded',{detail:{uid}}));
     }
     if(fbUser?.uid===uid && pendingUnknownPreference(uid)){
       _dirty.prefs=true;
@@ -772,7 +775,11 @@ function applyFirebaseData(data, isInitialLoad){
           window.setPaperTemplateAuto(s.paperTemplateAuto,{persist:false,apply:false});
         }
         // Restore page format from cloud (only present if user previously clicked "Als Standard festlegen")
-        if(s.fmt) _defaultFormatSaved = true; // keep syncing fmt on future settings writes
+        if(s.fmt){
+          _defaultFormatSaved = true; // keep syncing fmt on future settings writes
+          window._defaultPageFormat=s.fmt;
+          localStorage.setItem('mw-default-format',JSON.stringify({key:s.fmt,orientation:s.ori||'portrait'}));
+        }
         if(s.fmt){
           currentPageFormat=s.fmt;
           currentOrientation=s.ori||'portrait';
@@ -905,6 +912,16 @@ document.addEventListener('visibilitychange', () => { if(document.hidden) _flush
 window.addEventListener('beforeunload', _flushAllSyncTimers);
 
 async function pushToFirebase(){
+  if(_firebasePushPromise) return _firebasePushPromise;
+  const pending=pushToFirebaseNow();
+  _firebasePushPromise=pending;
+  try{return await pending;}
+  finally{
+    if(_firebasePushPromise===pending) _firebasePushPromise=null;
+  }
+}
+
+async function pushToFirebaseNow(){
   if(!fbUser || !fbDb) return;
   // Guard: email/password users must verify email before writing
   const _isEmailUser = fbUser.providerData.some(p => p.providerId === 'password');
@@ -1050,17 +1067,75 @@ async function pushToFirebase(){
   }
 }
 
+async function flushFirebaseSyncForHandoff(){
+  if(!fbUser||!fbDb) return false;
+  clearTimeout(syncTimer);
+  clearTimeout(_manualEditTimer);
+  clearTimeout(_glyphSyncTimer);
+  syncTimer=null;
+  _manualEditTimer=null;
+  _glyphSyncTimer=null;
+  if(_firebasePushPromise&&await _firebasePushPromise===false) return false;
+  if(Object.values(_dirty).some(Boolean)){
+    const synced=await pushToFirebase();
+    if(synced===false) return false;
+  }
+  return !Object.values(_dirty).some(Boolean);
+}
+
+async function prepareHandoffAccountLoad(uid){
+  if(typeof uid!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(uid)){
+    throw new Error('Das übertragene uWrite-Konto ist ungültig.');
+  }
+  if(fbUser?.uid&&fbUser.uid!==uid){
+    throw new Error('Melde dich zuerst vom anderen uWrite-Konto ab.');
+  }
+  clearTimeout(syncTimer);
+  clearTimeout(_manualEditTimer);
+  clearTimeout(_glyphSyncTimer);
+  syncTimer=null;
+  _manualEditTimer=null;
+  _glyphSyncTimer=null;
+  _dirtyGlyphKeys.clear();
+  Object.keys(_dirty).forEach(key=>_dirty[key]=false);
+  store.g={};
+  store.revision++;
+  customChars.length=0;
+  localStorage.setItem('mw-glyphs-dirty','0');
+  localStorage.setItem('mw-glyph-dirty-keys','[]');
+  localStorage.setItem('mw-custom-chars','[]');
+  localStorage.removeItem(glyphTimestampKey(uid));
+  localStorage.removeItem(glyphRevisionKey(uid));
+  localStorage.removeItem(`mw-profile-sync-request:${uid}`);
+  _pendingFirebaseData=null;
+  const db=await openDB();
+  await new Promise((resolve,reject)=>{
+    const transaction=db.transaction('profiles','readwrite');
+    transaction.objectStore('profiles').put({name:'default',g:store.toJSON(),ts:Date.now()});
+    transaction.oncomplete=resolve;
+    transaction.onerror=()=>reject(transaction.error||new Error('Das lokale Zeichenprofil konnte nicht vorbereitet werden.'));
+    transaction.onabort=()=>reject(transaction.error||new Error('Das Vorbereiten des Zeichenprofils wurde abgebrochen.'));
+  });
+  buildGrid();
+  buildCustomGrid();
+  refreshChar();
+  updateProg();
+  schedRender();
+}
+
 
 export const publicApi = {
   _flushAllSyncTimers,
   _showCountdownBadge,
   applyFirebaseData,
+  flushFirebaseSyncForHandoff,
   getCompressedGlyphDataSize,
   importLegacyProfile,
   loadFromFirebase,
   mergeCombine,
   mergeKeepLocal,
   mergeUseCloud,
+  prepareHandoffAccountLoad,
   pushToFirebase,
   scheduleManualSync,
   scheduleSync,

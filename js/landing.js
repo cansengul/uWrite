@@ -19,7 +19,7 @@
     'Einrichten': 'Setup',
     'Dokument': 'Document',
     'Seite 1': 'Page 1',
-    'Text hier einfügen, um ihn in Handschrift umzuwandeln...': 'Paste text here to convert it to handwriting...',
+    'Text von ChatGPT einfügen oder selbst tippen...': 'Paste text from ChatGPT or type it yourself...',
     'direkt radierbar': 'Editable with the eraser',
     'Mehr als eine Schriftart': 'More than a font',
     'Dein Text.': 'Your text.',

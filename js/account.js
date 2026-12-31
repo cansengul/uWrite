@@ -450,10 +450,12 @@ function clearCachedAuthProfile(){
 // DELETE ALL  (local + Firebase)
 // ═══════════════════════════════════════════════════════════
 async function confirmDeleteAll(){
-  const confirmed=await window.showConfirmationDialog({
+  const confirmed=await window.showSlideConfirm({
     title:'Alle Zeichen löschen?',
-    description:'Alle aufgenommenen Zeichen und eigenen Symbole werden lokal und in der Cloud dauerhaft gelöscht. Das lässt sich nicht rückgängig machen.',
-    confirmLabel:'Alle Zeichen löschen'
+    message:'Alle aufgenommenen Zeichen und eigenen Symbole werden lokal und in der Cloud dauerhaft gelöscht.',
+    label:'Zum Löschen nach rechts schieben',
+    confirmLabel:'Jetzt löschen',
+    icon:'trash-2'
   });
   if(!confirmed) return;
   const deletedGlyphs=Object.keys(store.g||{});
@@ -492,6 +494,7 @@ function initFirebase(){
     fbAuth.onAuthStateChanged(async user => {
       fbUser = user;
       authStateResolved = true;
+      window.dispatchEvent(new CustomEvent('firebaseAuthStateResolved'));
       const isEmailUser = isEmailPasswordUser(user);
       const wasEmailVerified = Boolean(user?.emailVerified);
       if(isEmailUser && !wasEmailVerified){
@@ -678,7 +681,7 @@ function updateAuthUI(user){
 }
 
 // ── ACCOUNT SECTION IN SETTINGS ───────────────────────────
-function updateAccountSection(){
+function updateAccountSection(preserveAdminWorkspace=false){
   const loggedIn  = document.getElementById('account-section-logged-in');
   const loggedOut = document.getElementById('account-section-logged-out');
   if(!loggedIn || !loggedOut) return;
@@ -729,7 +732,7 @@ function updateAccountSection(){
     const pwButton=document.getElementById('account-password-reset-btn');
     if(pwButton) pwButton.style.display='none';
   }
-  window.refreshPlanAccountUI?.();
+  window.refreshPlanAccountUI?.({preserveAdminWorkspace});
   if(window.lucide) lucide.createIcons();
 }
 
@@ -808,10 +811,6 @@ async function signInWithGoogle(){
   }
 }
 
-function closeLogoutConfirm(){
-  document.getElementById('logout-confirm-modal')?.classList.remove('open');
-}
-
 const ACCOUNT_PASSWORD_RESET_COOLDOWN_MS = 60_000;
 let accountPasswordResetCooldownUntil = 0;
 let accountPasswordResetInterval = null;
@@ -881,22 +880,20 @@ async function sendAccountPasswordReset(){
 
 // ── SIGN OUT ───────────────────────────────────────────────
 async function signOutUser(){
-  if(isEmailPasswordUser(fbUser) && !fbUser.emailVerified){
-    await confirmSignOut();
-    return;
-  }
-  const modal=document.getElementById('logout-confirm-modal');
-  if(modal&&!modal.classList.contains('open')){
-    modal.classList.add('open');
-    return;
-  }
+  const confirmed=await window.showSlideConfirm({
+    title:window.translateAppText?.('Abmelden?')||'Abmelden?',
+    message:window.translateAppText?.('Möchtest du dich wirklich abmelden?')||'Möchtest du dich wirklich abmelden?',
+    label:window.translateAppText?.('Zum Abmelden nach rechts schieben')||'Zum Abmelden nach rechts schieben',
+    confirmLabel:window.translateAppText?.('Jetzt abmelden')||'Jetzt abmelden',
+    icon:'log-out'
+  });
+  if(!confirmed) return;
   await confirmSignOut();
 }
 
 async function confirmSignOut(){
   if(!fbAuth) return;
   try{
-    document.getElementById('logout-confirm-modal')?.classList.remove('open');
     await fbAuth.signOut();
     clearCachedAuthProfile();
     closeSettings();
@@ -1595,10 +1592,12 @@ async function reauthAndDelete(){
 // ── ACCOUNT MANAGEMENT ─────────────────────────────────────
 async function deleteAccount(){
   if(!fbUser) return;
-  const confirmed=await window.showConfirmationDialog({
+  const confirmed=await window.showSlideConfirm({
     title:'Konto löschen?',
-    description:'Dein Konto, alle Cloud-Daten und deine Supportunterhaltungen werden zur Löschung eingereiht. Lokale Daten bleiben erhalten.',
-    confirmLabel:'Konto löschen'
+    message:'Dein Konto, alle Cloud-Daten und deine Supportunterhaltungen werden zur Löschung eingereiht. Lokale Daten bleiben erhalten.',
+    label:'Zum Löschen nach rechts schieben',
+    confirmLabel:'Jetzt löschen',
+    icon:'user-x'
   });
   if(!confirmed) return;
 
@@ -1856,7 +1855,6 @@ Object.assign(window,{
   closeLoginModal,
   signOutUser,
   confirmSignOut,
-  closeLogoutConfirm,
   sendAccountPasswordReset,
   pauseAccountPasswordResetCooldown,
   resumeAccountPasswordResetCooldown,
@@ -1912,7 +1910,6 @@ export const publicApi = {
   hideMagicWriteTransferProgress,
   signOutUser,
   confirmSignOut,
-  closeLogoutConfirm,
   sendAccountPasswordReset,
   pauseAccountPasswordResetCooldown,
   resumeAccountPasswordResetCooldown,

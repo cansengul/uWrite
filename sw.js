@@ -1,12 +1,13 @@
 // uWrite – Service Worker
 // Offline-PWA + Firebase
 
-const CACHE_VERSION = 'uwrite-v1.9.2';
+const CACHE_VERSION = 'uwrite-v1.10.8';
 const IS_DEVELOPMENT = /-beta\.[a-f0-9]{64}$/.test(CACHE_VERSION) ||
   ['localhost', '127.0.0.1', '[::1]'].includes(self.location.hostname);
 const CONTROL_CACHE = 'uwrite-control';
 const ACTIVE_CACHE_KEY = new URL('__uwrite_active_cache__', self.registration.scope).href;
 const PREVIOUS_CACHE_KEY = new URL('__uwrite_previous_cache__', self.registration.scope).href;
+const CACHE_READY_KEY = new URL('__uwrite_cache_ready__', self.registration.scope).href;
 
 const APP_SHELL = [
   './',
@@ -22,9 +23,11 @@ const APP_SHELL = [
   './css/umate.css',
   './css/app-updates.css',
   './js/i18n.js',
+  './js/plan-badge.js',
   './js/tab-transitions.js',
   './js/landing.js',
   './js/main.js',
+  './js/handoff-codec.js',
   './js/app-updates.js',
   './js/update-release-notes.mjs',
   './js/umate.js',
@@ -59,6 +62,17 @@ const APP_SHELL = [
   './js/goodnotes-export.js',
   './icons/web-app-manifest-192x192.png',
   './icons/web-app-manifest-512x512.png',
+  './icons/browser/browser.svg',
+  './icons/browser/safari.png',
+  './icons/browser/chrome.png',
+  './icons/browser/firefox.png',
+  './icons/browser/edge.png',
+  './icons/browser/opera.png',
+  './icons/browser/brave.png',
+  './icons/browser/samsung-internet.png',
+  './icons/browser/vivaldi.png',
+  './icons/browser/yandex.png',
+  './icons/browser/tor.png',
   './icons/apple-touch-icon.png',
   './icons/favicon-96x96.png',
   './icons/favicon.svg',
@@ -138,6 +152,8 @@ const OPTIONAL_CDN_SHELL = [
   'https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js',
 ];
 
+let updateDownloadPromise = null;
+
 async function getActiveCacheVersion() {
   const controlCache = await caches.open(CONTROL_CACHE);
   const response = await controlCache.match(ACTIVE_CACHE_KEY);
@@ -193,6 +209,71 @@ async function cleanInactiveCaches() {
   );
 }
 
+async function isCacheReady() {
+  const cache = await caches.open(CACHE_VERSION);
+  const response = await cache.match(CACHE_READY_KEY);
+  return Boolean(response && (await response.text()).trim() === CACHE_VERSION);
+}
+
+function reportDownloadProgress(port, completed, total) {
+  port?.postMessage({
+    type: 'DOWNLOAD_PROGRESS',
+    completed,
+    total,
+    percent: Math.round((completed / total) * 100)
+  });
+}
+
+async function downloadAppShell(port) {
+  let targetCacheCreated = false;
+  try {
+    if (await isCacheReady()) {
+      port?.postMessage({type: 'DOWNLOAD_COMPLETE'});
+      return;
+    }
+
+    if (await getActiveCacheVersion() === CACHE_VERSION) {
+      throw new Error('Die Update-Version muss vor dem Herunterladen eine neue Cache-Version erhalten.');
+    }
+
+    await caches.delete(CACHE_VERSION);
+    targetCacheCreated = true;
+    const cache = await caches.open(CACHE_VERSION);
+    const requiredAssets = [...APP_SHELL, ...EXPORT_LIBRARIES];
+    const total = requiredAssets.length + OPTIONAL_CDN_SHELL.length;
+    let completed = 0;
+    const downloaded = async (required, path, mode) => {
+      let completedSuccessfully = !required;
+      try {
+        const url = new URL(path, self.registration.scope).href;
+        const response = await fetch(url, {cache: 'reload', mode});
+        if (required && !response.ok) {
+          throw new Error(`App-Datei konnte nicht geladen werden (${response.status}): ${url}`);
+        }
+        if (required || response.ok || response.type === 'opaque') await cache.put(url, response);
+        completedSuccessfully = true;
+      } catch (error) {
+        if (required) throw error;
+        console.warn('uWrite: Optionaler Offline-Cache nicht verfügbar:', path, error);
+      } finally {
+        if (completedSuccessfully) {
+          completed++;
+          reportDownloadProgress(port, completed, total);
+        }
+      }
+    };
+    await Promise.all([
+      ...requiredAssets.map(path => downloaded(true, path)),
+      ...OPTIONAL_CDN_SHELL.map(path => downloaded(false, path, 'no-cors'))
+    ]);
+    await cache.put(CACHE_READY_KEY, new Response(CACHE_VERSION));
+    port?.postMessage({type: 'DOWNLOAD_COMPLETE'});
+  } catch (error) {
+    if (targetCacheCreated) await caches.delete(CACHE_VERSION);
+    port?.postMessage({type: 'DOWNLOAD_FAILED', message: error.message});
+    throw error;
+  }
+}
 
 // --------------------------------------------------
 // INSTALL
@@ -205,19 +286,9 @@ self.addEventListener('install', (event) => {
       }
       await initializeActiveCacheVersion();
       if (await getActiveCacheVersion() === CACHE_VERSION) return;
-      const cache = await caches.open(CACHE_VERSION);
-      // These resources are required for offline startup and local exports.
-      await cache.addAll(APP_SHELL);
-      await cache.addAll(EXPORT_LIBRARIES);
-
-      // These services are optional; the app remains usable without them offline.
-      await Promise.all(
-        OPTIONAL_CDN_SHELL.map((url) =>
-          fetch(url, { mode: 'no-cors' })
-            .then((response) => cache.put(url, response))
-            .catch((error) => console.warn('uWrite: Optionaler Offline-Cache nicht verfügbar:', url, error))
-        )
-      );
+      if (!await getActiveCacheVersion()) {
+        await downloadAppShell(null);
+      }
       await cleanInactiveCaches();
     })()
   );
@@ -232,16 +303,31 @@ self.addEventListener('message', (event) => {
         type: 'VERSION_INFO',
         workerVersion: CACHE_VERSION,
         activeCacheVersion: IS_DEVELOPMENT ? CACHE_VERSION : await getActiveCacheVersion(),
-        previousCacheVersion: IS_DEVELOPMENT ? null : await getPreviousCacheVersion()
+        previousCacheVersion: IS_DEVELOPMENT ? null : await getPreviousCacheVersion(),
+        cacheReady: IS_DEVELOPMENT || await isCacheReady()
       });
+    })());
+  } else if (messageType === 'DOWNLOAD_UPDATE') {
+    event.waitUntil((async () => {
+      const port = event.ports[0];
+      updateDownloadPromise ||= downloadAppShell(port);
+      try {
+        await updateDownloadPromise;
+      } finally {
+        updateDownloadPromise = null;
+      }
     })());
   } else if (messageType === 'SKIP_WAITING') {
     event.waitUntil((async () => {
+      if (!IS_DEVELOPMENT && !await isCacheReady()) await downloadAppShell(null);
       await setApprovedCacheVersion();
       await self.skipWaiting();
     })());
   } else if (messageType === 'ACTIVATE_UPDATE') {
     event.waitUntil((async () => {
+      if (!IS_DEVELOPMENT && !await isCacheReady()) {
+        await downloadAppShell(event.ports[0]);
+      }
       await setApprovedCacheVersion();
       await cleanInactiveCaches();
       await self.clients.claim();

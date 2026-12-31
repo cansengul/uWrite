@@ -3,7 +3,7 @@ import {extractReleaseNotes} from './update-release-notes.mjs';
 let appUpdateRegistration = null;
 let updateToastDismissed = false;
 let updateInstallInProgress = false;
-let installAnimationComplete = false;
+let updateDownloadInProgress = false;
 let controllerChanged = false;
 let changelogLoaded = false;
 let updateInstallTimer = null;
@@ -180,10 +180,11 @@ function watchInstallingWorker(registration) {
   const worker = registration.installing;
   if (!worker) return;
   worker.addEventListener('statechange', () => {
+    if (updateDownloadInProgress && worker.state !== 'redundant') return;
     if (worker.state === 'installed' && navigator.serviceWorker.controller) {
-      setUpdateAvailable();
+      updateStatus('Ein Update wurde gefunden. Suche nach Updates, um es herunterzuladen.');
     } else if (worker.state === 'installed') {
-      updateStatus('Du verwendest die neueste Version.');
+      updateStatus('Suche nach Updates, um die neue Version herunterzuladen.');
     } else if (worker.state === 'redundant') {
       updateStatus('Update konnte nicht geladen werden.');
     }
@@ -215,14 +216,16 @@ function getWorkerVersionInfo(worker) {
 }
 
 async function hasUnappliedUpdate(registration) {
-  if (registration.waiting && navigator.serviceWorker.controller) return true;
-  if (registration.waiting || registration.installing || !registration.active || !navigator.serviceWorker.controller) {
+  if (!navigator.serviceWorker.controller) {
     return false;
   }
-  const info = await getWorkerVersionInfo(registration.active);
+  const worker = registration.waiting || (!registration.installing && registration.active);
+  if (!worker) return false;
+  const info = await getWorkerVersionInfo(worker);
   return info?.type === 'VERSION_INFO' &&
     Boolean(info.activeCacheVersion) &&
-    info.activeCacheVersion !== info.workerVersion;
+    info.activeCacheVersion !== info.workerVersion &&
+    (info.cacheReady === true || info.cacheReady === undefined);
 }
 
 async function getUpdateRegistration() {
@@ -232,17 +235,91 @@ async function getUpdateRegistration() {
   if (appUpdateRegistration) return appUpdateRegistration;
   appUpdateRegistration = registration;
   appUpdateRegistration.addEventListener('updatefound', () => {
-    updateStatus('Ein Update wird heruntergeladen …');
+    updateStatus('Eine neue Version wurde gefunden.');
     watchInstallingWorker(appUpdateRegistration);
   });
-  if (appUpdateRegistration.waiting && navigator.serviceWorker.controller) {
-    setUpdateAvailable();
-  } else if (appUpdateRegistration.installing) {
+  if (appUpdateRegistration.installing) {
     watchInstallingWorker(appUpdateRegistration);
-  } else if (await hasUnappliedUpdate(appUpdateRegistration)) {
+  }
+  const waitingInfo = appUpdateRegistration.waiting
+    ? await getWorkerVersionInfo(appUpdateRegistration.waiting)
+    : null;
+  const legacyWaitingWorkerReady = waitingInfo?.cacheReady === undefined &&
+    waitingInfo?.activeCacheVersion !== waitingInfo?.workerVersion;
+  if ((appUpdateRegistration.waiting && navigator.serviceWorker.controller &&
+      (waitingInfo?.cacheReady === true || legacyWaitingWorkerReady)) ||
+      await hasUnappliedUpdate(appUpdateRegistration)) {
     setUpdateAvailable();
   }
   return appUpdateRegistration;
+}
+
+function updateDownloadProgress(percent) {
+  const boundedPercent = Math.max(0, Math.min(100, percent));
+  const progress = document.querySelector('.update-progress-value');
+  if (progress) progress.style.strokeDashoffset = String(100 - boundedPercent);
+  const ring = document.querySelector('.update-progress-ring');
+  ring?.setAttribute('aria-valuenow', String(Math.round(boundedPercent)));
+  const message = `Update wird heruntergeladen … ${Math.round(boundedPercent)}%`;
+  const copy = document.getElementById('update-splash-status');
+  if (copy) copy.textContent = window.translateAppText?.(message) || message;
+  updateStatus(message);
+}
+
+function showUpdateSplash(message) {
+  const splash = document.getElementById('update-splash');
+  splash?.classList.add('visible');
+  splash?.setAttribute('aria-hidden', 'false');
+  const progress = document.querySelector('.update-progress-value');
+  if (progress) progress.style.strokeDashoffset = '100';
+  const copy = document.querySelector('.update-splash-content p');
+  if (copy) copy.textContent = window.translateAppText?.(message) || message;
+}
+
+function hideUpdateSplash() {
+  const splash = document.getElementById('update-splash');
+  splash?.classList.remove('visible');
+  splash?.setAttribute('aria-hidden', 'true');
+}
+
+async function downloadUpdate(worker) {
+  if (updateDownloadInProgress) return;
+  updateDownloadInProgress = true;
+  showUpdateSplash('Update wird heruntergeladen …');
+  updateDownloadProgress(0);
+
+  const channel = new MessageChannel();
+  let downloaded = false;
+  try {
+    await new Promise((resolve, reject) => {
+      channel.port1.onmessage = event => {
+        const message = event.data;
+        if (message?.type === 'DOWNLOAD_PROGRESS') {
+          updateDownloadProgress(message.percent);
+        } else if (message?.type === 'DOWNLOAD_COMPLETE') {
+          updateDownloadProgress(100);
+          resolve();
+        } else if (message?.type === 'DOWNLOAD_FAILED') {
+          reject(new Error(message.message || 'Der Update-Download ist fehlgeschlagen.'));
+        }
+      };
+      worker.postMessage({type: 'DOWNLOAD_UPDATE'}, [channel.port2]);
+    });
+    downloaded = true;
+  } catch (error) {
+    hideUpdateSplash();
+    updateStatus('Update-Download fehlgeschlagen.');
+    window.showToast?.(window.translateAppText?.('Update-Download fehlgeschlagen.') || 'Update-Download fehlgeschlagen.');
+    console.error('uWrite: Das Update konnte nicht heruntergeladen werden.', error);
+  } finally {
+    channel.port1.close();
+    updateDownloadInProgress = false;
+  }
+
+  if (!downloaded) return false;
+  hideUpdateSplash();
+  setUpdateAvailable();
+  return true;
 }
 
 async function checkForAppUpdate() {
@@ -256,15 +333,30 @@ async function checkForAppUpdate() {
   try {
     const registration = await getUpdateRegistration();
     await registration.update();
-    if (await hasUnappliedUpdate(registration)) {
-      setUpdateAvailable();
-    } else if (registration.installing) {
-      updateStatus('Ein Update wird heruntergeladen …');
-    } else {
+    let worker = registration.installing || registration.waiting;
+    if (!worker && registration.active) {
+      const activeInfo = await getWorkerVersionInfo(registration.active);
+      if (activeInfo?.activeCacheVersion &&
+          activeInfo.activeCacheVersion !== activeInfo.workerVersion) {
+        worker = registration.active;
+      }
+    }
+    if (!worker) {
       updateStatus('Du verwendest die neueste Version.');
+      return;
+    }
+
+    const versionInfo = await getWorkerVersionInfo(worker);
+    if (!versionInfo) throw new Error('Der Service Worker hat keine Update-Informationen zurückgegeben.');
+    const legacyWorkerReady = versionInfo.cacheReady === undefined &&
+      versionInfo.activeCacheVersion !== versionInfo.workerVersion;
+    if (versionInfo.cacheReady === true || legacyWorkerReady) {
+      setUpdateAvailable();
+    } else {
+      await downloadUpdate(worker);
     }
   } catch (error) {
-    updateStatus('Update-Prüfung fehlgeschlagen.');
+    if (!updateDownloadInProgress) updateStatus('Update-Prüfung fehlgeschlagen.');
     console.error('uWrite: Manuelle Update-Prüfung fehlgeschlagen.', error);
   } finally {
     if (button) button.disabled = false;
@@ -272,7 +364,7 @@ async function checkForAppUpdate() {
 }
 
 function finishUpdateInstallWhenReady() {
-  if (!updateInstallInProgress || !controllerChanged || !installAnimationComplete) return;
+  if (!updateInstallInProgress || !controllerChanged) return;
   window.clearTimeout(updateInstallTimer);
   updateInstallTimer = null;
   updateActivationPort?.close();
@@ -287,9 +379,7 @@ function failUpdateInstall(error) {
   updateInstallTimer = null;
   updateActivationPort?.close();
   updateActivationPort = null;
-  document.getElementById('update-splash')?.classList.remove('visible');
-  document.getElementById('update-splash')?.setAttribute('aria-hidden', 'true');
-  document.querySelector('.update-progress-value')?.classList.remove('run');
+  hideUpdateSplash();
   updateStatus('Update-Installation fehlgeschlagen.');
   window.showToast?.(window.translateAppText?.('Update-Installation fehlgeschlagen.') || 'Update-Installation fehlgeschlagen.');
   console.error('uWrite: Das Update konnte nicht aktiviert werden.', error);
@@ -325,6 +415,13 @@ async function installAppUpdate({automatic = false} = {}) {
     updateStatus('Update-Version konnte nicht ermittelt werden.');
     return;
   }
+  const legacyWorkerReady = versionInfo.cacheReady === undefined &&
+    versionInfo.activeCacheVersion !== versionInfo.workerVersion;
+  if (versionInfo.cacheReady !== true && !legacyWorkerReady) {
+    updateInstallInProgress = false;
+    updateStatus('Suche nach Updates, um die neue Version herunterzuladen.');
+    return;
+  }
   try {
     localStorage.setItem(UPDATE_ANNOUNCEMENT_KEY, targetVersion);
   } catch (error) {
@@ -335,22 +432,11 @@ async function installAppUpdate({automatic = false} = {}) {
   }
 
   controllerChanged = false;
-  installAnimationComplete = false;
-  document.getElementById('update-splash')?.classList.add('visible');
-  document.getElementById('update-splash')?.setAttribute('aria-hidden', 'false');
+  showUpdateSplash('Update wird installiert …');
   const progress = document.querySelector('.update-progress-value');
-  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const animationDuration = reducedMotion ? 250 : 1600;
-  if (progress) {
-    progress.style.animationDuration = `${animationDuration}ms`;
-    progress.classList.add('run');
-  }
-
-  const animation = new Promise(resolve => window.setTimeout(resolve, animationDuration));
-  animation.then(() => {
-    installAnimationComplete = true;
-    finishUpdateInstallWhenReady();
-  });
+  if (progress) progress.style.strokeDashoffset = '0';
+  document.querySelector('.update-progress-ring')?.setAttribute('aria-valuenow', '100');
+  updateStatus('Update wird installiert …');
   updateInstallTimer = window.setTimeout(() => {
     failUpdateInstall(new Error('Zeitüberschreitung beim Aktivieren des Updates.'));
   }, UPDATE_INSTALL_TIMEOUT_MS);
@@ -361,6 +447,10 @@ async function installAppUpdate({automatic = false} = {}) {
       const channel = new MessageChannel();
       updateActivationPort = channel.port1;
       channel.port1.onmessage = event => {
+        if (event.data?.type === 'UPDATE_ERROR') {
+          failUpdateInstall(new Error(event.data.message || 'Die Update-Dateien sind nicht vollständig.'));
+          return;
+        }
         if (event.data?.type !== 'UPDATE_READY') return;
         channel.port1.close();
         updateActivationPort = null;
@@ -378,7 +468,6 @@ async function installAppUpdate({automatic = false} = {}) {
     failUpdateInstall(error);
     return;
   }
-  await animation;
 }
 
 function updateAutoUpdateSwitch() {

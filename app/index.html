@@ -143,6 +143,7 @@ Retrieved 2026-07-13, License - CC BY-SA 4.0
 <link rel="stylesheet" href="../css/ux-restoration.css">
 <link rel="stylesheet" href="../css/umate.css">
 <link rel="stylesheet" href="../css/app-updates.css">
+<script src="../js/plan-badge.js"></script>
 </head>
 <body>
 </div>
@@ -150,13 +151,13 @@ Retrieved 2026-07-13, License - CC BY-SA 4.0
 
 <!-- HEADER -->
 <header id="app-header">
-  <div class="logo">
+  <brand-logo id="header-brand" class="logo" tier="free">
     <img class="logo-mark" src="data:image/png;base64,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" alt="" width="20" height="24">
     <span id="header-brand-name" class="logo-word">uWrite</span>
+    <plan-badge id="header-plan-badge" tier="free"></plan-badge>
+    <span id="header-admin-badge" class="header-admin-badge" hidden>ADMIN</span>
     <script id="header-plan-bootstrap">
       (() => {
-        const brand = document.getElementById('header-brand-name');
-        if (!brand) return;
         try {
           const account = JSON.parse(localStorage.getItem('mw-auth-profile') || 'null');
           const plan = JSON.parse(localStorage.getItem('uwrite-header-plan') || 'null');
@@ -164,14 +165,13 @@ Retrieved 2026-07-13, License - CC BY-SA 4.0
               !['free', 'plus', 'pro'].includes(plan.tier) ||
               (plan.tierExpiresAt !== null &&
                 (!Number.isFinite(plan.tierExpiresAt) || plan.tierExpiresAt <= Date.now()))) return;
-          brand.textContent = plan.tier === 'free' ? 'uWrite' : `uWrite ${plan.tier === 'pro' ? 'Pro' : 'Plus'}`;
-          brand.dataset.planUid = plan.uid;
+          window.setHeaderPlanTier(plan.tier, plan.uid);
         } catch (error) {
           console.warn('uWrite: Gespeicherter Tarif konnte nicht vorab geladen werden.', error);
         }
       })();
     </script>
-  </div>
+  </brand-logo>
   <div class="vsep"></div>
   <nav class="htabs" role="tablist" aria-label="Arbeitsbereiche">
     <button class="htab" id="tab-rec" type="button" role="tab" aria-selected="false" aria-controls="panel-left" tabindex="-1" aria-label="Einrichten">
@@ -184,16 +184,33 @@ Retrieved 2026-07-13, License - CC BY-SA 4.0
       <span class="htab-label">Dokument</span>
       <span class="htab-sub">Handschrift rendern</span>
     </button>
-    <button class="htab account-admin-tab" id="acct-admin-launcher" type="button" role="tab" aria-selected="false" aria-controls="acct-admin-dashboard" tabindex="-1" aria-label="Admin Ã¶ffnen" title="Admin" aria-expanded="false" hidden>
-      <i data-lucide="shield-check" aria-hidden="true"></i>
-      <span class="htab-label">Admin</span>
+    <button class="htab account-admin-tab" id="acct-admin-launcher" type="button" role="tab" aria-selected="false" aria-controls="acct-admin-dashboard" tabindex="-1" aria-label="System öffnen" title="System" aria-expanded="false" hidden>
+      <i data-lucide="settings" aria-hidden="true"></i>
+      <span class="htab-label">System</span>
       <span id="acct-admin-support-unread-badge" class="account-admin-unread-badge" role="status" aria-live="polite" hidden></span>
-      <span class="htab-sub">Verwaltung</span>
+      <span class="htab-sub">Steuerung</span>
     </button>
     <script>
-      if (document.documentElement.dataset.adminHint === 'true') {
-        document.getElementById('acct-admin-launcher').hidden = false;
-      }
+      (() => {
+        const adminLauncher = document.getElementById('acct-admin-launcher');
+        const adminBadge = document.getElementById('header-admin-badge');
+        const headerBrand = document.getElementById('header-brand');
+        if (adminLauncher && adminBadge) {
+          const syncAdminBadge = () => {
+            adminBadge.hidden = adminLauncher.hidden;
+            if (adminLauncher.hidden) headerBrand?.removeAttribute('data-admin');
+            else headerBrand?.setAttribute('data-admin', 'true');
+          };
+          syncAdminBadge();
+          new MutationObserver(syncAdminBadge).observe(adminLauncher, {
+            attributes: true,
+            attributeFilter: ['hidden']
+          });
+        }
+        if (document.documentElement.dataset.adminHint === 'true' && adminLauncher) {
+          adminLauncher.hidden = false;
+        }
+      })();
     </script>
     <span class="htab-indicator" aria-hidden="true"></span>
   </nav>
@@ -201,6 +218,10 @@ Retrieved 2026-07-13, License - CC BY-SA 4.0
     <i data-lucide="scan-line" style="width:14px;height:14px"></i>Schnellscan
   </button>
   <div class="hactions">
+    <button id="header-install-btn" class="hbtn header-install-btn" type="button" onclick="showInstallNudge(true)" title="uWrite installieren" aria-label="uWrite installieren" hidden>
+      <i data-lucide="smartphone" aria-hidden="true"></i>
+      <span>App</span>
+    </button>
     <div class="exp-wrap" id="exp-wrap">
       <button class="hbtn pri" onclick="toggleExportMenu(event)" style="display:flex;align-items:center;gap:5px">
         <i data-lucide="download" style="width:12px;height:12px"></i>
@@ -232,6 +253,9 @@ Retrieved 2026-07-13, License - CC BY-SA 4.0
       <div class="mobile-actions-menu">
         <button id="mobile-schnellscan-btn" class="mobile-action-item" onclick="document.getElementById('mobile-actions').open=false;openExpress()" style="display:none">
           <i data-lucide="scan-line"></i>Schnellscan
+        </button>
+        <button id="mobile-install-btn" class="mobile-action-item" type="button" onclick="document.getElementById('mobile-actions').open=false;showInstallNudge(true)" hidden>
+          <i data-lucide="smartphone"></i>App installieren
         </button>
         <button id="mobile-export-btn" class="mobile-action-item" onclick="toggleExportMenu(event)">
           <i data-lucide="download"></i>Exportieren
@@ -359,7 +383,7 @@ Retrieved 2026-07-13, License - CC BY-SA 4.0
       <i data-lucide="gauge" aria-hidden="true"></i>
       <span id="text-analysis-score" hidden></span>
     </button>
-    <textarea id="txt" aria-label="Text fÃ¼r die Handschrift eingeben" placeholder="Text hier einfÃ¼gen, um in Handschrift umzuwandeln..." oninput="schedTextRender()" onblur="flushTextRender()"></textarea>
+    <textarea id="txt" aria-label="Text fÃ¼r die Handschrift eingeben" placeholder="Text von ChatGPT einfÃ¼gen oder selbst tippen..." oninput="schedTextRender()" onblur="flushTextRender()"></textarea>
     <div class="text-editor-actions">
       <button class="text-editor-action" id="text-editor-fullscreen" type="button" onclick="toggleTextFullscreen()" title="Texteditor vergrÃ¶ÃŸern" aria-label="Texteditor vergrÃ¶ÃŸern" aria-controls="txt" aria-expanded="false"><i data-lucide="maximize-2"></i></button>
       <button class="text-editor-action" id="text-editor-close" type="button" onclick="toggleTextFullscreen(false)" title="Vollbild schlieÃŸen" aria-label="Vollbild schlieÃŸen" aria-controls="txt" hidden><i data-lucide="minimize-2"></i></button>
@@ -786,10 +810,10 @@ Retrieved 2026-07-13, License - CC BY-SA 4.0
 </div>
 <div id="update-splash" class="update-splash" role="status" aria-live="assertive" aria-hidden="true">
   <div class="update-splash-content">
-    <div class="update-progress-ring" aria-hidden="true">
+    <div class="update-progress-ring" role="progressbar" aria-label="Update herunterladen" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
       <svg viewBox="0 0 112 112">
-        <circle class="update-progress-track" cx="56" cy="56" r="48"></circle>
-        <circle class="update-progress-value" cx="56" cy="56" r="48"></circle>
+        <circle class="update-progress-track" cx="56" cy="56" r="48" pathLength="100"></circle>
+        <circle class="update-progress-value" cx="56" cy="56" r="48" pathLength="100"></circle>
       </svg>
       <img src="../icons/logo-mark-large.png" alt="" width="58" height="58">
     </div>
@@ -895,7 +919,7 @@ Retrieved 2026-07-13, License - CC BY-SA 4.0
       </form>
       <form id="acct-sales-campaign-form" class="account-sales-preview-form account-admin-card">
         <strong>Sales-Kampagne starten</strong>
-        <small>Plus und Pro werden gleichzeitig reduziert. Werbe-E-Mails gehen nur an berechtigte Free- und Plus-Nutzer mit Einwilligung.</small>
+        <small>Gib einen Anlass ein; die KI erstellt daraus einen kurzen Titel. Plus und Pro werden gleichzeitig reduziert.</small>
         <div class="account-sales-preview-controls">
           <label>Rabattstufe
             <select id="acct-sales-campaign-level" aria-label="Rabattstufe">
@@ -903,6 +927,15 @@ Retrieved 2026-07-13, License - CC BY-SA 4.0
               <option value="flash">Flash</option>
               <option value="mega">Mega</option>
             </select>
+          </label>
+          <label>Anlass
+            <input id="acct-sales-campaign-reason" type="text" maxlength="180" placeholder="z. B. Schulstart" required>
+          </label>
+          <label class="account-sales-campaign-start">Startzeitpunkt
+            <div id="acct-sales-campaign-start"></div>
+          </label>
+          <label class="account-sales-campaign-end">Endzeitpunkt
+            <div id="acct-sales-campaign-end"></div>
           </label>
           <button class="btn btn-p" type="submit">Kampagne einreihen</button>
         </div>
@@ -921,7 +954,7 @@ Retrieved 2026-07-13, License - CC BY-SA 4.0
         <div class="account-sales-schedule-wrap">
           <div class="account-sales-schedule-head">
             <strong>KI-Sale- und Kampagnen-Zeitplan Â· 90 Tage</strong>
-            <small>KI entscheidet Termine, Rabatte und Zielgruppen · tägliche Prüfung: 08:00 UTC</small>
+            <small>KI entscheidet Termine und Rabatte · tägliche Prüfung: 08:00 UTC</small>
           </div>
           <div id="acct-sales-schedule" class="account-sales-schedule" role="table" aria-label="KI-Sale-Zeitplan">
             <div class="account-sales-schedule-empty">Noch kein KI-Sale vorausberechnet.</div>
@@ -1031,9 +1064,9 @@ Retrieved 2026-07-13, License - CC BY-SA 4.0
         <input id="acct-admin-users-search" type="search" autocomplete="off" placeholder="Name, E-Mail oder UID">
       </label>
       <p id="acct-admin-users-no-results" class="account-admin-users-no-results" role="status" hidden>Keine Nutzer gefunden.</p>
-      <div class="account-admin-table-wrap account-admin-users-table-wrap">
+      <div class="account-admin-table-wrap account-admin-users-table-wrap" tabindex="0" aria-label="Nutzerliste, auf schmalen Bildschirmen horizontal verschiebbar">
         <table class="account-admin-table account-admin-users-table">
-          <thead><tr><th>Nutzer</th><th>Tarif</th><th>Heute</th><th>30 Tage</th><th>Tagesbonus*</th><th>Aktion</th></tr></thead>
+          <thead><tr><th>Nutzer</th><th>Nutzung</th><th>Verwaltung</th></tr></thead>
           <tbody id="acct-admin-users"></tbody>
         </table>
       </div>
@@ -1041,6 +1074,10 @@ Retrieved 2026-07-13, License - CC BY-SA 4.0
     </section>
   </div>
 </section>
+<!-- Keep the system layer in the shell stacking context so header menus can appear above it. -->
+<script>
+  document.getElementById('shell').appendChild(document.getElementById('acct-admin-dashboard'));
+</script>
 <button class="umate-launcher" id="umate-launcher" type="button" onclick="openUMate()" aria-label="uMate Ã¶ffnen" title="uMate">
   <img src="../icons/umate_logo.png" alt="">
 </button>
@@ -1162,19 +1199,6 @@ Retrieved 2026-07-13, License - CC BY-SA 4.0
   </div>
 </div>
 
-<div id="logout-confirm-modal" class="welcome-overlay" role="dialog" aria-modal="true" aria-label="Abmelden bestÃ¤tigen">
-  <div class="welcome-card logout-confirm-card">
-    <div class="welcome-copy">
-      <h2>Abmelden?</h2>
-      <p>MÃ¶chtest du dich wirklich abmelden?</p>
-    </div>
-    <div class="welcome-navigation">
-      <button class="btn btn-o" type="button" onclick="closeLogoutConfirm()">Abbrechen</button>
-      <button class="btn btn-p" type="button" onclick="confirmSignOut()">Abmelden</button>
-    </div>
-  </div>
-</div>
-
 <!-- SETTINGS MODAL -->
 <div id="settings-modal">
   <div class="smodal-inner">
@@ -1206,12 +1230,12 @@ Retrieved 2026-07-13, License - CC BY-SA 4.0
           <i data-lucide="sparkles"></i>
           <span id="settings-category-plan-indicator" class="settings-plan-indicator" role="status" aria-live="polite" aria-label="Aktives Tarifangebot" hidden></span>
         </span>
-        <span><strong>Tarife</strong><small>uMate Plus und Pro</small></span>
+        <span><strong>Tarife</strong><small>uWrite Plus und Pro</small></span>
         <i data-lucide="chevron-right" class="settings-category-chevron"></i>
       </button>
       <button class="settings-category-link" onclick="showSettingsPage('transfer')">
         <span class="settings-category-icon"><i data-lucide="arrow-right-left"></i></span>
-        <span><strong>&Uuml;bertragen</strong><small>MagicWrite-Daten zu uWrite bringen</small></span>
+        <span><strong>&Uuml;bertragen</strong><small>MagicWrite-Daten zu uWrite bringen<br>Browser-Daten in die App übertragen</small></span>
         <i data-lucide="chevron-right" class="settings-category-chevron"></i>
       </button>
       <button class="settings-category-link" onclick="showSettingsPage('support')">
@@ -1240,6 +1264,11 @@ Retrieved 2026-07-13, License - CC BY-SA 4.0
         <span><strong>Aktualisierung</strong><small>Version prÃ¼fen und aktualisieren</small></span>
         <i data-lucide="chevron-right" class="settings-category-chevron"></i>
       </button>
+      <button class="settings-category-link settings-reset-link" type="button" onclick="openAppResetConfirm()">
+        <span class="settings-category-icon"><i data-lucide="rotate-ccw"></i></span>
+        <span><strong>App zurücksetzen</strong><small>Alle lokalen Daten und Einstellungen löschen</small></span>
+        <i data-lucide="chevron-right" class="settings-category-chevron"></i>
+      </button>
     </div>
 
     <div class="smodal-sec settings-category settings-category-last" data-settings-page="pwa">
@@ -1248,18 +1277,6 @@ Retrieved 2026-07-13, License - CC BY-SA 4.0
       <button class="smodal-btn" type="button" onclick="closeSettings();showInstallNudge(true)">
         <i data-lucide="smartphone" style="width:13px;height:13px"></i>App installieren
       </button>
-      <div class="settings-divider" style="height:1px;background:var(--ui-border);margin:14px 0"></div>
-      <div class="smodal-sec-title">Daten zwischen Safari und PWA übertragen</div>
-      <p class="settings-explanation">iOS nutzt getrennte Speicher für Safari und die installierte PWA. Eine automatische Übertragung ist daher nicht möglich. Erstelle in Safari zuerst ein Backup und importiere es in der installierten App.</p>
-      <div class="smodal-row">
-        <button class="smodal-btn" type="button" onclick="exportAppBackup()">
-          <i data-lucide="download" style="width:13px;height:13px"></i>Daten sichern
-        </button>
-        <label class="smodal-btn" style="cursor:pointer">
-          <i data-lucide="upload" style="width:13px;height:13px"></i>Daten importieren
-          <input type="file" accept=".json,application/json" onchange="importAppBackup(event)" style="display:none">
-        </label>
-      </div>
     </div>
 
     <div class="smodal-sec settings-category" data-settings-page="document">
@@ -1405,6 +1422,38 @@ Retrieved 2026-07-13, License - CC BY-SA 4.0
 
     <div class="settings-divider" style="height:1px;background:var(--ui-border)"></div>
     <div class="smodal-sec settings-category settings-category-last" data-settings-page="transfer">
+      <div data-handoff-safari-only>
+        <div class="smodal-sec-title">Browser-Daten übernehmen</div>
+        <div class="transfer-brand-row handoff-browser-brand-row" role="img" aria-label="Browser zu uWrite">
+          <img id="settings-handoff-browser-source-icon" src="../icons/browser/browser.svg" alt="" width="36" height="36">
+          <i data-lucide="arrow-right" aria-hidden="true"></i>
+          <img src="../icons/logo-mark.png" alt="" width="36" height="36">
+        </div>
+        <p class="settings-explanation">Erstelle einen Übertragungscode, den du in der installierten uWrite-App eingeben kannst.</p>
+        <input id="handoff-code-display-settings" class="handoff-code" readonly aria-label="Übertragungscode" onclick="this.select()" hidden>
+        <button class="smodal-btn" type="button" onclick="createGuidedHandoff()">
+          <i data-lucide="key-round" aria-hidden="true"></i>Übertragungscode erstellen
+        </button>
+        <button id="copy-handoff-code-settings" class="smodal-btn" type="button" onclick="copyHandoffCode('handoff-code-display-settings')" hidden>
+          <i data-lucide="copy" aria-hidden="true"></i>Code kopieren
+        </button>
+      </div>
+      <div class="smodal-sec-title" data-handoff-pwa-only hidden>Browser-Daten übernehmen</div>
+      <div class="transfer-brand-row handoff-browser-brand-row" data-handoff-pwa-only role="img" aria-label="Browser zu uWrite" hidden>
+        <img id="settings-handoff-browser-icon" data-handoff-browser-icon src="../icons/browser/browser.svg" alt="" width="36" height="36">
+        <i data-lucide="arrow-right" aria-hidden="true"></i>
+        <img src="../icons/logo-mark.png" alt="" width="36" height="36">
+      </div>
+      <p class="settings-explanation" data-handoff-pwa-only hidden>Wenn du uWrite bereits in einem Browser genutzt hast, kannst du deine lokalen Daten einmalig in diese App übernehmen.</p>
+      <div class="transfer-safari-form" data-handoff-pwa-only hidden>
+        <label class="lm-field-label" for="handoff-code-input-settings">Übertragungscode aus dem Browser</label>
+        <input id="handoff-code-input-settings" class="handoff-code" maxlength="9" autocomplete="one-time-code" inputmode="text" aria-label="Übertragungscode aus dem Browser">
+        <p class="settings-explanation" id="saved-handoff-code-note" hidden>Dein Übertragungscode bleibt für 15 Minuten gültig und ist hier jederzeit wieder auffindbar.</p>
+        <button class="smodal-btn" type="button" onclick="claimGuidedHandoff('handoff-code-input-settings')">
+          <i data-lucide="arrow-down-to-line" aria-hidden="true"></i>Daten übernehmen
+        </button>
+      </div>
+      <div class="settings-divider transfer-section-divider" style="height:1px;background:var(--ui-border);margin:18px 0"></div>
       <div class="smodal-sec-title">MagicWrite zu uWrite &uuml;bertragen</div>
       <div class="transfer-brand-row" aria-label="MagicWrite zu uWrite">
         <img src="../icons/magicwrite-logo.png" alt="MagicWrite" width="36" height="36">
@@ -1459,7 +1508,7 @@ Retrieved 2026-07-13, License - CC BY-SA 4.0
           <div id="acct-storage-section">
             <div class="account-storage-label">
               <span>Speicherplatz fÃ¼r Zeichen</span>
-              <span><b id="acct-storage-pct">0</b>% von 100%</span>
+              <span><b id="acct-storage-pct">0</b>%</span>
             </div>
             <div class="limit-bar-wrap"><div id="acct-limit-bar" class="limit-bar-fill" style="width:0%"></div></div>
           </div>
@@ -1482,7 +1531,7 @@ Retrieved 2026-07-13, License - CC BY-SA 4.0
           </div>
         </div>
         <div class="account-plan-row">
-          <div class="account-current-plan" aria-label="Aktueller uMate-Tarif">
+          <div class="account-current-plan" aria-label="Aktueller uWrite-Tarif">
             <strong id="acct-account-plan-card">Free</strong>
           </div>
           <button class="account-plan-manage" type="button" onclick="showSettingsPage('plans')">
@@ -1493,11 +1542,39 @@ Retrieved 2026-07-13, License - CC BY-SA 4.0
         <section class="account-plan-card" aria-labelledby="acct-plan-title">
           <div class="account-plan-summary">
             <div>
-              <div id="acct-plan-title" class="account-plan-title">uMate-Tarif</div>
+              <div id="acct-plan-title" class="account-plan-title">uWrite-Tarif</div>
               <div class="account-plan-detail"><span id="acct-plan-tier">Free</span> Â· tÃ¤glich verfÃ¼gbar</div>
               <div id="acct-plan-expiry" class="account-plan-expiry"></div>
             </div>
             <span id="acct-plan-daily" class="account-plan-daily">TÃ¤gliches Kontingent</span>
+          </div>
+          <div class="account-plan-choices" role="group" aria-label="uWrite-Tarife auswählen">
+            <button class="account-plan-choice" type="button" data-support-plan="plus">
+              <brand-logo class="logo account-plan-brand" tier="plus">
+                <img class="logo-mark" src="../icons/logo-mark.png" alt="" width="20" height="24">
+                <span class="logo-word">uWrite</span>
+                <span class="account-plan-tier-badge" data-tier="plus">PLUS</span>
+              </brand-logo>
+              <strong id="acct-plan-price-plus" class="account-plan-choice-price">4,95 â‚¬ / Jahr</strong>
+              <span id="acct-plan-offer-plus" class="account-plan-offer" hidden>
+                <span class="account-plan-offer-prices"><s id="acct-plan-regular-plus"></s> <strong id="acct-plan-discount-plus"></strong></span>
+                <small id="acct-plan-countdown-plus"></small>
+              </span>
+              <span class="account-plan-tier-action"><span>Tarif anfragen</span><span>-&gt;</span></span>
+            </button>
+            <button class="account-plan-choice" type="button" data-support-plan="pro">
+              <brand-logo class="logo account-plan-brand" tier="pro">
+                <img class="logo-mark" src="../icons/logo-mark.png" alt="" width="20" height="24">
+                <span class="logo-word">uWrite</span>
+                <span class="account-plan-tier-badge" data-tier="pro">PRO</span>
+              </brand-logo>
+              <strong id="acct-plan-price-pro" class="account-plan-choice-price">7,95 â‚¬ / Jahr</strong>
+              <span id="acct-plan-offer-pro" class="account-plan-offer" hidden>
+                <span class="account-plan-offer-prices"><s id="acct-plan-regular-pro"></s> <strong id="acct-plan-discount-pro"></strong></span>
+                <small id="acct-plan-countdown-pro"></small>
+              </span>
+              <span class="account-plan-tier-action"><span>Tarif anfragen</span><span>-&gt;</span></span>
+            </button>
           </div>
           <div class="account-plan-table-wrap" role="region" aria-label="Tarifvergleich" tabindex="0">
             <table class="account-plan-table">
@@ -1510,21 +1587,10 @@ Retrieved 2026-07-13, License - CC BY-SA 4.0
                     <small>ohne Laufzeit</small>
                   </th>
                   <th scope="col" class="account-plan-table-featured">
-                    <span class="account-plan-badge">Beliebteste Wahl</span>
-                    <span class="account-plan-table-tier">uMate Plus</span>
-                    <strong id="acct-plan-price-plus">4,95 â‚¬ / Jahr</strong>
-                    <div id="acct-plan-offer-plus" class="account-plan-offer" hidden>
-                      <span class="account-plan-offer-prices"><s id="acct-plan-regular-plus"></s> <strong id="acct-plan-discount-plus"></strong></span>
-                      <small id="acct-plan-countdown-plus"></small>
-                    </div>
+                    <span class="account-plan-table-tier">Plus</span>
                   </th>
                   <th scope="col">
-                    <span class="account-plan-table-tier">uMate Pro</span>
-                    <strong id="acct-plan-price-pro">7,95 â‚¬ / Jahr</strong>
-                    <div id="acct-plan-offer-pro" class="account-plan-offer" hidden>
-                      <span class="account-plan-offer-prices"><s id="acct-plan-regular-pro"></s> <strong id="acct-plan-discount-pro"></strong></span>
-                      <small id="acct-plan-countdown-pro"></small>
-                    </div>
+                    <span class="account-plan-table-tier">Pro</span>
                   </th>
                 </tr>
               </thead>
@@ -1579,14 +1645,10 @@ Retrieved 2026-07-13, License - CC BY-SA 4.0
             <strong class="account-plan-lifetime">Jahresabo mit 12 Monaten Laufzeit Â· keine automatische VerlÃ¤ngerung</strong>
             <strong>So aktivierst du Plus oder Pro</strong>
             <ol>
-              <li>Stelle deine Anfrage Ã¼ber den Chat unter Einstellungen â†’ Support.</li>
+              <li>Tippe eine Tarifkarte an, um eine Supportanfrage zu oeffnen.</li>
               <li>Die Zahlung und Freischaltung werden manuell mit dem Support vereinbart.</li>
               <li>Der Admin schaltet den Tarif direkt frei oder stellt dir alternativ einen persÃ¶nlichen EinlÃ¶secode fÃ¼r ein Jahr aus.</li>
             </ol>
-            <div class="account-plan-contact-actions">
-              <button class="account-plan-email" type="button" data-support-plan="plus" disabled>Plus anfragen</button>
-              <button class="account-plan-email" type="button" data-support-plan="pro" disabled>Pro anfragen</button>
-            </div>
           </div>
           <label class="account-marketing-consent">
             <input id="acct-marketing-consent" type="checkbox">
@@ -1661,7 +1723,7 @@ Retrieved 2026-07-13, License - CC BY-SA 4.0
           <div class="account-support-composer">
             <i data-lucide="message-square" aria-hidden="true"></i>
             <div class="account-support-composer-field">
-              <textarea id="acct-support-thread-message" maxlength="10000" rows="1" aria-label="Nachricht an den Support" placeholder="Nachricht schreiben …" required></textarea>
+              <textarea id="acct-support-thread-message" maxlength="10000" rows="2" aria-label="Nachricht an den Support" placeholder="Nachricht schreiben …" required></textarea>
               <span class="account-support-composer-placeholder" aria-hidden="true">Nachricht schreiben …</span>
             </div>
             <button class="btn btn-p" type="submit" disabled><span>Senden</span></button>
@@ -2152,6 +2214,23 @@ Retrieved 2026-07-13, License - CC BY-SA 4.0
   </div>
 </dialog>
 
+<dialog id="sale-spotlight-dialog" class="glass-dialog sale-spotlight-dialog" aria-labelledby="sale-spotlight-title">
+  <div class="sale-spotlight-content">
+    <button id="sale-spotlight-close" class="glass-dialog-close" type="button" aria-label="Angebot schließen">
+      <i data-lucide="x"></i>
+    </button>
+    <span id="sale-spotlight-kicker" class="sale-spotlight-kicker">uWrite · zeitlich begrenzt</span>
+    <h2 id="sale-spotlight-title"></h2>
+    <div class="sale-spotlight-countdown" aria-hidden="true">
+      <i data-lucide="clock-3"></i>
+      <span id="sale-spotlight-countdown-label">Angebot endet in</span>
+      <strong id="sale-spotlight-countdown"></strong>
+    </div>
+    <p id="sale-spotlight-hint" class="sale-spotlight-hint">Tippe auf einen Tarif, um ihn anzufragen.</p>
+    <div id="sale-spotlight-offers" class="sale-spotlight-offers"></div>
+  </div>
+</dialog>
+
 <dialog id="umate-rename-dialog" class="glass-dialog" aria-labelledby="umate-rename-title" aria-describedby="umate-rename-description">
   <div class="glass-dialog-content">
     <div class="glass-dialog-icon umate-rename-icon"><i data-lucide="pencil"></i></div>
@@ -2209,6 +2288,77 @@ Retrieved 2026-07-13, License - CC BY-SA 4.0
 </div>
 
 <!-- PWA INSTALL MODAL -->
+<dialog id="pwa-handoff-dialog" class="glass-dialog" aria-labelledby="pwa-handoff-title">
+  <div class="glass-dialog-content">
+    <button class="glass-dialog-close" type="button" onclick="closeHandoffDialog()" aria-label="Datenübertragung schließen">
+      <i data-lucide="x" aria-hidden="true"></i>
+    </button>
+    <div class="glass-dialog-icon"><i data-lucide="smartphone"></i></div>
+    <h2 id="pwa-handoff-title">Als App installieren &amp; Daten übertragen</h2>
+    <p class="login-desc" id="pwa-handoff-description">Der Code wird hier direkt angezeigt und ist 15 Minuten gültig.</p>
+    <div class="handoff-code-action-row">
+      <input id="handoff-code-display" class="handoff-code handoff-code-display" readonly aria-label="Übertragungscode" onclick="this.select()">
+      <button class="btn btn-p handoff-copy-btn" type="button" onclick="copyHandoffCode()" aria-label="Übertragungscode kopieren" title="Übertragungscode kopieren">
+        <i data-lucide="copy" aria-hidden="true"></i>
+      </button>
+    </div>
+    <p class="login-desc">Öffne uWrite auf dem anderen Gerät, installiere es über „Einstellungen → App installieren“ und gib dort den Code ein.</p>
+    <p class="login-desc">Der Code ist 15 Minuten gültig und wird einmalig verwendet.</p>
+    <button class="btn btn-o handoff-regenerate-btn" type="button" onclick="createGuidedHandoff()">
+      <i data-lucide="refresh-cw" aria-hidden="true"></i>
+      Übertragungscode neu erstellen
+    </button>
+  </div>
+</dialog>
+
+<dialog id="app-confirm-dialog" class="glass-dialog app-confirm-dialog" aria-labelledby="app-confirm-title">
+  <div class="glass-dialog-content">
+    <div class="glass-dialog-icon"><i data-lucide="alert-triangle" aria-hidden="true"></i></div>
+    <h2 id="app-confirm-title">Bist du sicher?</h2>
+    <p class="login-desc" id="app-confirm-message"></p>
+    <div class="app-confirm-actions">
+      <button id="app-confirm-cancel" class="btn btn-o" type="button">Abbrechen</button>
+      <button id="app-confirm-accept" class="btn btn-p" type="button">Fortfahren</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="app-reset-confirm-dialog" class="glass-dialog app-reset-confirm-dialog" aria-labelledby="app-reset-confirm-title">
+  <div class="glass-dialog-content">
+    <div class="glass-dialog-icon"><i data-lucide="rotate-ccw" aria-hidden="true"></i></div>
+    <h2 id="app-reset-confirm-title">App zurücksetzen?</h2>
+    <p class="login-desc">Alle lokalen Daten, Einstellungen und Zeichen werden dauerhaft gelöscht. Bereits mit deinem uWrite-Konto synchronisierte Daten bleiben erhalten.</p>
+    <div class="app-reset-slider" id="app-reset-slider">
+      <span id="app-reset-slider-label" class="app-reset-slider-label">Zum Zurücksetzen nach rechts schieben</span>
+      <button id="app-reset-slider-knob" class="app-reset-slider-knob" type="button" aria-label="Zum Zurücksetzen nach rechts schieben"><i data-lucide="chevron-right" aria-hidden="true"></i></button>
+    </div>
+    <button class="btn btn-o app-reset-cancel" type="button" onclick="closeAppResetConfirm()">Abbrechen</button>
+  </div>
+</dialog>
+
+<dialog id="pwa-handoff-claim-dialog" class="glass-dialog" aria-labelledby="pwa-handoff-claim-title">
+  <div class="glass-dialog-content">
+    <div class="glass-dialog-icon"><i data-lucide="key-round"></i></div>
+    <h2 id="pwa-handoff-claim-title">Übertragungscode eingeben</h2>
+    <p class="login-desc">Öffne die Safari-Seite, erstelle dort einen Code und gib ihn hier ein.</p>
+    <input id="handoff-code-input" class="handoff-code" maxlength="9" autocomplete="one-time-code" inputmode="text" aria-label="Übertragungscode">
+    <button class="btn btn-p" type="button" onclick="claimGuidedHandoff()">Daten übertragen</button>
+  </div>
+</dialog>
+
+<div id="handoff-transfer-progress" class="handoff-transfer-overlay" role="dialog" aria-modal="true" aria-labelledby="handoff-transfer-progress-title" aria-describedby="handoff-transfer-progress-description" aria-live="polite" hidden>
+  <div class="handoff-transfer-progress-card">
+    <div class="handoff-transfer-spinner" aria-hidden="true">
+      <img id="handoff-transfer-browser-icon" src="../icons/favicon.svg" alt="" width="58" height="58">
+      <svg class="handoff-transfer-check" viewBox="0 0 64 64">
+        <path d="M16 33l10 10 22-24"></path>
+      </svg>
+    </div>
+    <h1 id="handoff-transfer-progress-title">Browser-Daten werden übernommen</h1>
+    <p id="handoff-transfer-progress-description">Die verschlüsselten Daten werden geladen und in dieser App gespeichert.</p>
+  </div>
+</div>
+
 <div id="pwa-install-modal">
   <div class="pwa-card">
     <!-- Logo -->
@@ -2244,7 +2394,7 @@ Retrieved 2026-07-13, License - CC BY-SA 4.0
       <p id="pwa-ios-phone-instructions" class="login-desc" style="text-align:left;font-size:12px;line-height:1.55" hidden>Auf dem iPhone findest du „Teilen“ unten in der Safari-Werkzeugleiste. Wenn sie ausgeblendet ist, tippe einmal auf die Seite, damit Safari wieder eingeblendet wird.</p>
       <p id="pwa-ios-ipad-instructions" class="login-desc" style="text-align:left;font-size:12px;line-height:1.55" hidden>Auf dem iPad sitzt „Teilen“ oben in der Safari-Symbolleiste. Tippe auf das Quadrat mit dem Pfeil nach oben, um das Teilen-Menü zu öffnen.</p>
       <div class="login-desc" style="text-align:left;margin-bottom:12px;font-size:12px">
-        In 3 Schritten zum Home-Bildschirm hinzufÃ¼gen:
+        Zum Home-Bildschirm hinzufügen:
       </div>
       <svg class="pwa-ios-illustration" viewBox="0 0 360 118" role="img" aria-label="iOS-Safari: Teilen-Symbol öffnen, Zum Home-Bildschirm wählen und Hinzufügen antippen">
         <g font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif">
@@ -2326,6 +2476,13 @@ Retrieved 2026-07-13, License - CC BY-SA 4.0
       </div>
     </div>
 
+    <div class="pwa-handoff-create-row" id="pwa-handoff-create-row" hidden>
+      <button id="pwa-handoff-create-btn" class="btn btn-p" type="button" onclick="createGuidedHandoff()">
+        <i data-lucide="arrow-down-to-line" aria-hidden="true"></i>
+        Daten in App übernehmen
+      </button>
+    </div>
+
     <!-- Android install panel -->
     <div id="pwa-prompt-panel" style="display:none">
       <button id="pwa-install-btn" onclick="doInstallPWA()">
@@ -2336,7 +2493,7 @@ Retrieved 2026-07-13, License - CC BY-SA 4.0
       </button>
     </div>
 
-    <button class="login-skip" onclick="dismissInstallModal()">Nicht jetzt</button>
+    <button class="btn btn-o install-dismiss-btn" type="button" onclick="dismissInstallModal()">Nicht jetzt</button>
   </div>
   <div class="pwa-share-pointer" aria-hidden="true"><i data-lucide="arrow-up-right"></i></div>
 </div>

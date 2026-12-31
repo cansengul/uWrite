@@ -19,6 +19,7 @@ if (document.body) {
 
 let _defaultFormatSaved = false; // becomes true once user clicks "Als Standard festlegen"
 let currentPageFormat='gn-std', currentOrientation='portrait';
+let _defaultPageFormat='gn-std';
 let _fmtPendingKey='gn-std', _fmtPendingOri='portrait';
 let _linOverride=false; // true once user manually picks a paper style via setLin()
 let _appVersionLoaded=false;
@@ -246,6 +247,7 @@ function buildFmtGrid(){
     else{th=TMAX;tw=Math.round(TMAX*ratio);}
     tw=Math.max(tw,8); th=Math.max(th,8);
     const isSelected=_fmtPendingKey===fmt.key;
+    const isDefault=_defaultPageFormat===fmt.key;
     const btn=document.createElement('button');
     btn.className='fmt-btn'+(isSelected?' on':'');
     btn.type='button';
@@ -273,10 +275,11 @@ function buildFmtGrid(){
     row.appendChild(btn);
     const defaultButton=document.createElement('button');
     defaultButton.type='button';
-    defaultButton.className='fmt-default-button';
+    defaultButton.className='fmt-default-button'+(isDefault?' is-default':'');
     defaultButton.dataset.formatDefaultKey=fmt.key;
-    defaultButton.setAttribute('aria-label',`${fmt.name} als Standard festlegen`);
-    defaultButton.title=`${fmt.name} als Standard festlegen`;
+    defaultButton.setAttribute('aria-pressed',String(isDefault));
+    defaultButton.setAttribute('aria-label',isDefault?`${fmt.name} ist als Standard festgelegt`:`${fmt.name} als Standard festlegen`);
+    defaultButton.title=isDefault?`${fmt.name} ist als Standard festgelegt`:`${fmt.name} als Standard festlegen`;
     defaultButton.textContent='★';
     row.appendChild(defaultButton);
     grid.appendChild(row);
@@ -436,6 +439,8 @@ function confirmPageFormat(setAsDefault=false){
   saveSettingsLocal();
   if(setAsDefault){
     _defaultFormatSaved=true;
+    _defaultPageFormat=_fmtPendingKey;
+    localStorage.setItem('mw-default-format',JSON.stringify({key:_defaultPageFormat,orientation:_fmtPendingOri}));
     _dirty.settings=true;
     scheduleSync();
   }
@@ -803,15 +808,19 @@ async function saveProfile(){
 async function loadProfile(){
   await openDB();
   const tx=db.transaction('profiles','readonly');
-  const req=tx.objectStore('profiles').get('default');
-  req.onsuccess=e=>{
-    const r=e.target.result;
-    if(!r){return;}
-    store.fromJSON(r.g);
-    _checkMigration();
-    _reconcileCustomChars();
-    buildGrid();refreshChar();updateProg();schedRender();
-  };
+  const profile=await new Promise((resolve,reject)=>{
+    const req=tx.objectStore('profiles').get('default');
+    req.onsuccess=()=>resolve(req.result||null);
+    req.onerror=()=>reject(req.error||new Error('Lokales Zeichenprofil konnte nicht gelesen werden.'));
+    tx.onabort=()=>reject(tx.error||new Error('Laden des lokalen Zeichenprofils wurde abgebrochen.'));
+  });
+  if(!profile) return false;
+  if(typeof profile.g!=='string') throw new Error('Das lokale Zeichenprofil hat ein ungültiges Format.');
+  store.fromJSON(profile.g);
+  _checkMigration();
+  _reconcileCustomChars();
+  buildGrid();refreshChar();updateProg();schedRender();
+  return true;
 }
 async function persistProfile(){
   await openDB();
@@ -934,6 +943,12 @@ function saveSettingsLocal(){
 }
 
 function loadSettings(){
+  try{
+    const savedDefault=JSON.parse(localStorage.getItem('mw-default-format')||'null');
+    if(savedDefault && typeof savedDefault.key==='string'){
+      _defaultPageFormat=savedDefault.key;
+    }
+  }catch{}
   const match=document.cookie.split(';').map(c=>c.trim()).find(c=>c.startsWith('mw-settings='));
   if(!match) return;
   try{
@@ -1403,7 +1418,7 @@ function openSettings(scrollToKonto){
   modal.classList.add('open');
   showSettingsPage(scrollToKonto===true?'account':'home',false);
   setThemeQuiet(localStorage.getItem('mw-theme')||'auto');
-  updateAccountSection();
+  updateAccountSection(true);
   window.updateMagicWriteTransferSection?.();
   _updateFingerToggleUI();
   window.resumeAccountPasswordResetCooldown?.();
@@ -2776,6 +2791,7 @@ export const publicApi = {
   zoomOut,
 };
 Object.defineProperty(window, '_defaultFormatSaved', { configurable: true, get: () => _defaultFormatSaved, set: value => { _defaultFormatSaved = value; } });
+Object.defineProperty(window, '_defaultPageFormat', { configurable: true, get: () => _defaultPageFormat, set: value => { _defaultPageFormat = value; } });
 Object.defineProperty(window, '_fmtPendingKey', { configurable: true, get: () => _fmtPendingKey, set: value => { _fmtPendingKey = value; } });
 Object.defineProperty(window, '_fmtPendingOri', { configurable: true, get: () => _fmtPendingOri, set: value => { _fmtPendingOri = value; } });
 Object.defineProperty(window, '_formatMarginDefaults', { configurable: true, get: () => _formatMarginDefaults, set: value => { _formatMarginDefaults = value; } });

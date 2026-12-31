@@ -8,18 +8,79 @@ import * as accountPlans from './account-plans.js';
 import * as goodnotesExport from './goodnotes-export.js';
 import {initializeAppUpdates} from './app-updates.js';
 import {isMobileFileShareAvailable,tryShareBlob} from './export-share.js';
+import {compressHandoffBackup,decodeHandoffBackup,MAX_HANDOFF_CIPHER_BYTES,MAX_HANDOFF_REQUEST_BYTES} from './handoff-codec.js';
 
 Object.assign(window, glyphEngine.publicApi, settings.publicApi, documentModule.publicApi, glyphInput.publicApi, firebaseSync.publicApi, account.publicApi, accountPlans.publicApi, goodnotesExport.publicApi);
 initializeAppUpdates();
 
-const APP_BACKUP_VERSION=1;
+const APP_BACKUP_VERSION=2;
 const APP_BACKUP_LOCAL_PREFIXES=['mw-','uwrite-'];
 const APP_BACKUP_EXCLUDED_KEYS=new Set([
   'mw-auth-profile',
   'uwrite-header-plan'
 ]);
 
-function createAppBackup(){
+function normalizeGlyphProfile(profile){
+  if(typeof profile!=='string') throw new Error('Das Backup enthält keine gültigen Zeichen.');
+  let parsed;
+  try{
+    parsed=JSON.parse(profile);
+  }catch{
+    throw new Error('Die übertragenen Zeichen sind beschädigt.');
+  }
+  const glyphs=parsed?._v===2?parsed.g:parsed;
+  if(!glyphs||typeof glyphs!=='object'||Array.isArray(glyphs)||
+     Object.values(glyphs).some(variants=>!Array.isArray(variants))){
+    throw new Error('Die übertragenen Zeichen haben ein ungültiges Format.');
+  }
+  const importedStore=new glyphEngine.GlyphStore();
+  try{
+    importedStore.fromJSON(profile);
+  }catch{
+    throw new Error('Die übertragenen Zeichen sind beschädigt.');
+  }
+  return importedStore.toJSON();
+}
+
+async function writeGlyphProfile(profile){
+  const db=await window.openDB();
+  await new Promise((resolve,reject)=>{
+    const transaction=db.transaction('profiles','readwrite');
+    transaction.objectStore('profiles').put({name:'default',g:profile,ts:Date.now()});
+    transaction.oncomplete=resolve;
+    transaction.onerror=()=>reject(transaction.error||new Error('Die Zeichen konnten nicht lokal gespeichert werden.'));
+    transaction.onabort=()=>reject(transaction.error||new Error('Das Speichern der Zeichen wurde abgebrochen.'));
+  });
+}
+
+function applyImportedGlyphProfile(profile){
+  if(!window.store) throw new Error('Der lokale Zeichenspeicher ist nicht verfügbar.');
+  window.store.g={};
+  window.store.fromJSON(profile);
+  localStorage.setItem('mw-glyphs-dirty','1');
+  localStorage.setItem('mw-glyph-dirty-keys',JSON.stringify(Object.keys(window.store.g||{})));
+  if(window._dirty) window._dirty.glyphs=true;
+  window._checkMigration?.();
+  window._reconcileCustomChars?.();
+  window.buildGrid?.();
+  window.buildCustomGrid?.();
+  window.refreshChar?.();
+  window.refreshCustomChar?.();
+  window.updateProg?.();
+  window.schedRender?.();
+}
+
+function createAppBackup({accountUid=null}={}){
+  if(accountUid){
+    return {
+      app:'uWrite',
+      version:APP_BACKUP_VERSION,
+      createdAt:new Date().toISOString(),
+      accountUid
+    };
+  }
+  const glyphProfile=window.store?.toJSON();
+  if(typeof glyphProfile!=='string') throw new Error('Der lokale Zeichenspeicher ist nicht verfügbar.');
   const localData={};
   for(let index=0;index<localStorage.length;index++){
     const key=localStorage.key(index);
@@ -34,6 +95,7 @@ function createAppBackup(){
     version:APP_BACKUP_VERSION,
     createdAt:new Date().toISOString(),
     localData,
+    glyphProfile,
     settingsCookie:settingsCookie||null
   };
 }
@@ -65,18 +127,25 @@ async function importAppBackup(event){
   if(!file) return;
   try{
     const backup=JSON.parse(await file.text());
-    if(backup?.app!=='uWrite'||backup?.version!==APP_BACKUP_VERSION||
-       !backup?.localData||typeof backup.localData!=='object'){
+    if(backup?.app!=='uWrite'||![1,APP_BACKUP_VERSION].includes(backup?.version)||
+       !backup?.localData||typeof backup.localData!=='object'||Array.isArray(backup.localData)){
       throw new Error('Ungültiges uWrite-Datenbackup.');
     }
+    let glyphProfile=null;
+    if(backup.glyphProfile!==undefined&&backup.glyphProfile!==null){
+      glyphProfile=normalizeGlyphProfile(backup.glyphProfile);
+    }else if(backup.version===APP_BACKUP_VERSION){
+      throw new Error('Das Backup enthält keine gespeicherten Zeichen.');
+    }
     const keys=Object.keys(backup.localData);
-    if(!keys.length&&!backup.settingsCookie){
+    if(!keys.length&&!backup.settingsCookie&&!glyphProfile){
       throw new Error('Das Backup enthält keine übertragbaren uWrite-Daten.');
     }
     const confirmed=window.confirm(
       'Das Backup enthält lokale uWrite-Daten. Bestehende lokale Daten in dieser App werden damit überschrieben. Fortfahren?'
     );
     if(!confirmed) return;
+    if(glyphProfile) await writeGlyphProfile(glyphProfile);
     for(const key of keys){
       if(!APP_BACKUP_LOCAL_PREFIXES.some(prefix=>key.startsWith(prefix))||
          APP_BACKUP_EXCLUDED_KEYS.has(key)) continue;
@@ -86,6 +155,7 @@ async function importAppBackup(event){
     if(typeof backup.settingsCookie==='string'&&backup.settingsCookie.startsWith('mw-settings=')){
       document.cookie=backup.settingsCookie+';path=/;SameSite=Lax';
     }
+    if(glyphProfile) applyImportedGlyphProfile(glyphProfile);
     showToast('Daten übernommen. uWrite wird neu geladen…');
     setTimeout(()=>window.location.reload(),700);
   }catch(error){
@@ -96,6 +166,819 @@ async function importAppBackup(event){
 
 window.exportAppBackup=exportAppBackup;
 window.importAppBackup=importAppBackup;
+
+const HANDOFF_ENDPOINT=(window.UMATE_WORKER_URL||'https://umate-api.canmatteo.workers.dev/').replace(/\/+$/,'');
+
+async function detectSourceBrowser(){
+  const ua=navigator.userAgent||'';
+  const userAgentData=navigator.userAgentData;
+  if(userAgentData?.brands){
+    const brands=userAgentData.brands.map(item=>String(item.brand||'').toLowerCase());
+    if(brands.some(brand=>brand.includes('brave'))) return 'brave';
+  }
+  if(navigator.brave && typeof navigator.brave.isBrave==='function'){
+    try{if(await navigator.brave.isBrave()) return 'brave';}catch{}
+  }
+  if(/DuckDuckGo/i.test(ua)||/Ddg/i.test(ua)) return 'duckduckgo';
+  if(/SamsungBrowser/i.test(ua)) return 'samsung';
+  if(/Vivaldi/i.test(ua)) return 'vivaldi';
+  if(/YaBrowser/i.test(ua)) return 'yandex';
+  if(/Ecosia/i.test(ua)) return 'ecosia';
+  if(/Arc\//i.test(ua)||/Arc/i.test(ua)) return 'arc';
+  if(/EdgA|EdgiOS|Edg\//i.test(ua)) return 'edge';
+  if(/OPiOS|OPR\//i.test(ua)) return 'opera';
+  if(/FxiOS|Firefox\//i.test(ua)) return 'firefox';
+  if(/CriOS|Chrome\/|Chromium\//i.test(ua)) return 'chrome';
+  if(/Safari/i.test(ua)) return 'safari';
+  return 'browser';
+}
+
+function getHandoffDeviceId(){
+  const storageKey='uwrite-handoff-device-id';
+  let deviceId=String(localStorage.getItem(storageKey)||'');
+  if(!/^[a-z0-9-]{36}$/i.test(deviceId)){
+    deviceId=crypto.randomUUID?.()||[
+      ...crypto.getRandomValues(new Uint8Array(16))
+    ].map((byte,index)=>{
+      const hex=byte.toString(16).padStart(2,'0');
+      if(index===4||index===6||index===8||index===10) return `-${hex}`;
+      return hex;
+    }).join('');
+    localStorage.setItem(storageKey,deviceId);
+  }
+  return deviceId;
+}
+
+function bytesToBase64(bytes){
+  let binary='';
+  for(let index=0;index<bytes.length;index+=0x8000){
+    binary+=String.fromCharCode(...bytes.subarray(index,index+0x8000));
+  }
+  return btoa(binary);
+}
+
+function base64ToBytes(value){
+  const binary=atob(value);
+  return Uint8Array.from(binary,character=>character.charCodeAt(0));
+}
+
+async function sha256Hex(value){
+  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value));
+  return [...new Uint8Array(digest)].map(byte=>byte.toString(16).padStart(2,'0')).join('');
+}
+
+async function deriveHandoffKey(code,salt){
+  const material=await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(code),
+    'PBKDF2',
+    false,
+    ['deriveKey']
+  );
+  return crypto.subtle.deriveKey(
+    {name:'PBKDF2',salt,iterations:250000,hash:'SHA-256'},
+    material,
+    {name:'AES-GCM',length:256},
+    false,
+    ['encrypt','decrypt']
+  );
+}
+
+async function createGuidedHandoff(){
+  if(!window.isSecureContext||!crypto?.subtle){
+    throw new Error('Für die Datenübertragung muss uWrite über HTTPS geöffnet werden.');
+  }
+  const signedInUser=window.fbUser||window.fbAuth?.currentUser;
+  const accountUser=signedInUser&&!signedInUser.isAnonymous?signedInUser:null;
+  if(accountUser){
+    if(typeof accountUser.uid!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(accountUser.uid)){
+      throw new Error('Das angemeldete uWrite-Konto hat eine ungültige Kennung.');
+    }
+    if(accountUser.emailVerified!==true){
+      throw new Error('Bestätige zuerst deine uWrite-E-Mail-Adresse, damit die App dein Konto sicher übernehmen kann.');
+    }
+    if(typeof window.flushFirebaseSyncForHandoff!=='function'||
+       !await window.flushFirebaseSyncForHandoff()){
+      throw new Error('Deine Änderungen konnten nicht mit dem uWrite-Konto synchronisiert werden. Bitte prüfe die Verbindung und versuche es erneut.');
+    }
+  }
+  const backup=createAppBackup({accountUid:accountUser?.uid||null});
+  const serializedBackup=JSON.stringify(backup);
+  const compressedBackup=await compressHandoffBackup(serializedBackup);
+  const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const codeBytes=crypto.getRandomValues(new Uint8Array(8));
+  const code=[...codeBytes].map(byte=>alphabet[byte%alphabet.length]).join('');
+  const salt=crypto.getRandomValues(new Uint8Array(16));
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const key=await deriveHandoffKey(code,salt);
+  const encrypted=await crypto.subtle.encrypt(
+    {name:'AES-GCM',iv},
+    key,
+    compressedBackup
+  );
+  if(encrypted.byteLength>MAX_HANDOFF_CIPHER_BYTES){
+    throw new Error('Das komprimierte Datenbackup überschreitet das bestehende Übertragungslimit.');
+  }
+  const handoffRequest={
+    cipherText:bytesToBase64(new Uint8Array(encrypted)),
+    salt:bytesToBase64(salt),
+    iv:bytesToBase64(iv),
+    codeHash:await sha256Hex(code),
+    sourceBrowser:await detectSourceBrowser(),
+    ...(accountUser?{accountUid:accountUser.uid}:{})
+  };
+  const requestBody=JSON.stringify(handoffRequest);
+  if(new TextEncoder().encode(requestBody).byteLength>MAX_HANDOFF_REQUEST_BYTES){
+    throw new Error('Das komprimierte Datenbackup überschreitet das bestehende Übertragungslimit.');
+  }
+  const headers={
+    'Content-Type':'application/json',
+    'X-UWrite-Device-ID':getHandoffDeviceId()
+  };
+  if(accountUser) headers.Authorization=`Bearer ${await accountUser.getIdToken()}`;
+  const response=await fetch(`${HANDOFF_ENDPOINT}/handoff/create`,{
+    method:'POST',
+    headers,
+    body:requestBody
+  });
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok) throw new Error(result.error||'Der Übertragungscode konnte nicht erstellt werden.');
+  const codeInput=document.getElementById('handoff-code-display');
+  if(codeInput) codeInput.value=code;
+  const settingsDisplay=document.getElementById('handoff-code-display-settings');
+  if(settingsDisplay){
+    settingsDisplay.value=code;
+    settingsDisplay.hidden=false;
+  }
+  const settingsCopyButton=document.getElementById('copy-handoff-code-settings');
+  if(settingsCopyButton) settingsCopyButton.hidden=false;
+  const settingsCodeInput=document.getElementById('handoff-code-input-settings');
+  if(settingsCodeInput) settingsCodeInput.value=code;
+  const savedCodeNote=document.getElementById('saved-handoff-code-note');
+  if(savedCodeNote) savedCodeNote.hidden=false;
+  localStorage.setItem('uwrite-handoff-code',code);
+  localStorage.setItem('uwrite-handoff-code-created-at',String(Date.now()));
+  sessionStorage.setItem('uwrite-handoff-code',code);
+  sessionStorage.setItem('uwrite-handoff-code-created-at',String(Date.now()));
+  const description=document.getElementById('pwa-handoff-description');
+  const standalone=navigator.standalone===true||
+    window.matchMedia('(display-mode: standalone)').matches||
+    window.matchMedia('(display-mode: fullscreen)').matches;
+  if(description){
+    description.textContent=accountUser
+      ? 'Dieser Code ist 15 Minuten gültig und meldet die installierte App einmalig bei deinem uWrite-Konto an.'
+      : standalone
+        ? 'Dieser Code ist 15 Minuten gültig. Gib ihn in uWrite in Safari ein.'
+        : 'Dieser Code ist 15 Minuten gültig. Gib ihn auf dem anderen Gerät ein.';
+  }
+  const dialog=document.getElementById('pwa-handoff-dialog');
+  dialog?.showModal();
+  showToast(accountUser
+    ? 'Übertragungscode erstellt. Die App lädt deine Zeichen nach der Anmeldung aus deinem uWrite-Konto.'
+    : standalone
+      ? 'Übertragungscode erstellt. Gib ihn in der uWrite-Safari-Seite ein.'
+      : 'Übertragungscode erstellt. Öffne die installierte uWrite-App und gib ihn dort ein.');
+}
+
+function restoreGuidedHandoffCode(){
+  const code=String(localStorage.getItem('uwrite-handoff-code')||sessionStorage.getItem('uwrite-handoff-code')||'');
+  const createdAt=Number(localStorage.getItem('uwrite-handoff-code-created-at')||sessionStorage.getItem('uwrite-handoff-code-created-at')||0);
+  if(!/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{8}$/.test(code)||!Number.isFinite(createdAt)||Date.now()-createdAt>=15*60*1000){
+    localStorage.removeItem('uwrite-handoff-code');
+    localStorage.removeItem('uwrite-handoff-code-created-at');
+    sessionStorage.removeItem('uwrite-handoff-code');
+    sessionStorage.removeItem('uwrite-handoff-code-created-at');
+    return;
+  }
+  const codeInput=document.getElementById('handoff-code-display');
+  if(codeInput) codeInput.value=code;
+  const settingsDisplay=document.getElementById('handoff-code-display-settings');
+  if(settingsDisplay){
+    settingsDisplay.value=code;
+    settingsDisplay.hidden=false;
+  }
+  const settingsCopyButton=document.getElementById('copy-handoff-code-settings');
+  if(settingsCopyButton) settingsCopyButton.hidden=false;
+  const settingsCodeInput=document.getElementById('handoff-code-input-settings');
+  if(settingsCodeInput) settingsCodeInput.value=code;
+  const savedCodeNote=document.getElementById('saved-handoff-code-note');
+  if(savedCodeNote) savedCodeNote.hidden=false;
+}
+
+async function claimGuidedHandoff(inputId='handoff-code-input'){
+  const input=document.getElementById(inputId);
+  const code=String(input?.value||'').trim().toUpperCase().replace(/[\s-]/g,'');
+  if(!/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{8}$/.test(code)){
+    showToast('Bitte gib den achtstelligen Übertragungscode ein.');
+    input?.focus();
+    return;
+  }
+  const button=document.querySelector(`[onclick="claimGuidedHandoff('${inputId}')"],[onclick="claimGuidedHandoff()"]`);
+  if(button) button.disabled=true;
+  const claimDialog=document.getElementById('pwa-handoff-claim-dialog');
+  const claimDialogWasOpen=Boolean(claimDialog?.open);
+  if(claimDialogWasOpen) claimDialog.close();
+  const welcomeModal=document.getElementById('tutorial-modal');
+  const welcomeModalWasOpen=Boolean(
+    welcomeModal?.classList.contains('open')&&
+    _guidedTourBackgroundLocked&&
+    _guidedTourLockSurface===welcomeModal
+  );
+  if(welcomeModalWasOpen){
+    welcomeModal.classList.remove('open');
+    _unbindGuidedTourInteractionHandlers();
+    _setGuidedTourBackgroundLocked(false);
+  }
+  const restoreClaimDialog=()=>{
+    if(!claimDialogWasOpen||!claimDialog||claimDialog.open) return;
+    try{
+      claimDialog.showModal();
+      input?.focus();
+    }catch(error){
+      console.error('uWrite: Übertragungsdialog konnte nicht wieder geöffnet werden.',error);
+    }
+  };
+  const restoreWelcomeModal=()=>{
+    if(!welcomeModalWasOpen||!welcomeModal||welcomeModal.classList.contains('open')) return;
+    welcomeModal.classList.add('open');
+    _setGuidedTourBackgroundLocked(true,welcomeModal);
+    _bindGuidedTourInteractionHandlers();
+    input?.focus();
+  };
+  const restoreTransferEntry=()=>{
+    restoreClaimDialog();
+    restoreWelcomeModal();
+  };
+  const startedAt=Date.now();
+  showHandoffTransferProgress();
+  try{
+    const controller=new AbortController();
+    const timeoutId=window.setTimeout(()=>controller.abort(),15000);
+    let response;
+    try{
+      response=await fetch(`${HANDOFF_ENDPOINT}/handoff/claim`,{
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({code}),
+        signal:controller.signal
+      });
+    }finally{
+      window.clearTimeout(timeoutId);
+    }
+    const result=await response.json().catch(()=>({}));
+    if(!response.ok) throw new Error(result.error||'Die Übertragung konnte nicht geladen werden.');
+    window.uwriteHandoffSourceBrowser=['safari','chrome','firefox','edge','opera','brave','samsung','vivaldi','yandex','duckduckgo','ecosia','arc','tor','browser'].includes(result.sourceBrowser)
+      ?result.sourceBrowser
+      :'browser';
+    updateHandoffTransferBrowserIcon(window.uwriteHandoffSourceBrowser);
+    const salt=base64ToBytes(result.salt);
+    const iv=base64ToBytes(result.iv);
+    const key=await deriveHandoffKey(code,salt);
+    const decrypted=await crypto.subtle.decrypt(
+      {name:'AES-GCM',iv},
+      key,
+      base64ToBytes(result.cipherText)
+    );
+    const backup=JSON.parse(await decodeHandoffBackup(new Uint8Array(decrypted)));
+    if(backup?.app!=='uWrite'||![1,APP_BACKUP_VERSION].includes(backup?.version)){
+      throw new Error('Die Übertragung enthält ungültige uWrite-Daten.');
+    }
+    const isAccountTransfer=typeof backup.accountUid==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(backup.accountUid);
+    let glyphProfile=null;
+    if(isAccountTransfer){
+      if(result.accountTransfer!==true||result.accountUid!==backup.accountUid||
+         backup.localData!==undefined||backup.glyphProfile!==undefined){
+        throw new Error('Die Kontoübertragung enthält unerwartete Daten.');
+      }
+      const currentUid=window.fbAuth?.currentUser?.uid||window.fbUser?.uid||'';
+      if(currentUid&&currentUid!==backup.accountUid){
+        throw new Error('Melde dich zuerst vom anderen uWrite-Konto ab. Der Übertragungscode bleibt gültig.');
+      }
+    }else{
+      if(result.accountTransfer===true||
+         !backup?.localData||typeof backup.localData!=='object'||Array.isArray(backup.localData)){
+        throw new Error('Die Übertragung enthält ungültige uWrite-Daten.');
+      }
+      if(typeof backup.glyphProfile!=='string'){
+        throw new Error('Dieser Übertragungscode enthält keine Zeichen. Erstelle bitte im Browser einen neuen Code.');
+      }
+      glyphProfile=normalizeGlyphProfile(backup.glyphProfile);
+    }
+    await waitForHandoffProgressMinimum(startedAt,1000);
+    hideHandoffTransferProgress();
+    const confirmed=await showHandoffImportConfirm(window.uwriteHandoffSourceBrowser||'browser',{accountTransfer:isAccountTransfer});
+    if(!confirmed){
+      restoreTransferEntry();
+      return;
+    }
+    showHandoffTransferProgress();
+    if(isAccountTransfer){
+      const auth=window.fbAuth;
+      if(!auth||typeof auth.signInWithCustomToken!=='function'){
+        throw new Error('Die Kontoanmeldung ist noch nicht bereit. Bitte lade uWrite neu und versuche es erneut.');
+      }
+      const currentUid=auth.currentUser?.uid||window.fbUser?.uid||'';
+      if(currentUid&&currentUid!==backup.accountUid){
+        throw new Error('Melde dich zuerst vom anderen uWrite-Konto ab. Der Übertragungscode bleibt gültig.');
+      }
+      if(!currentUid){
+        if(typeof window.prepareHandoffAccountLoad!=='function'){
+          throw new Error('Die Kontoübertragung kann nicht vorbereitet werden. Bitte aktualisiere uWrite.');
+        }
+        await window.prepareHandoffAccountLoad(backup.accountUid);
+      }
+      const consumeController=new AbortController();
+      const consumeTimeoutId=window.setTimeout(()=>consumeController.abort(),15000);
+      let consumeResponse;
+      try{
+        consumeResponse=await fetch(`${HANDOFF_ENDPOINT}/handoff/claim/consume`,{
+          method:'POST',
+          headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({code}),
+          signal:consumeController.signal
+        });
+      }finally{
+        window.clearTimeout(consumeTimeoutId);
+      }
+      const consumeResult=await consumeResponse.json().catch(()=>({}));
+      if(!consumeResponse.ok) throw new Error(consumeResult.error||'Der Konto-Zugriffscode konnte nicht eingelöst werden.');
+      if(consumeResult.accountUid!==backup.accountUid||
+         typeof consumeResult.accountToken!=='string'||!consumeResult.accountToken){
+        throw new Error('Der Konto-Zugriffscode hat kein gültiges Anmeldetoken geliefert.');
+      }
+      const profileLoaded=waitForFirebaseProfileLoad(backup.accountUid);
+      const credential=await auth.signInWithCustomToken(consumeResult.accountToken);
+      if(credential?.user?.uid!==backup.accountUid){
+        throw new Error('Die Kontoanmeldung gehört nicht zum übertragenen uWrite-Konto.');
+      }
+      if(currentUid===backup.accountUid) await window.loadFromFirebase?.();
+      await profileLoaded;
+    }else{
+      await writeGlyphProfile(glyphProfile);
+      for(const [keyName,value] of Object.entries(backup.localData)){
+        if(!APP_BACKUP_LOCAL_PREFIXES.some(prefix=>keyName.startsWith(prefix))||
+           APP_BACKUP_EXCLUDED_KEYS.has(keyName)) continue;
+        if(typeof value==='string') localStorage.setItem(keyName,value);
+      }
+      if(typeof backup.settingsCookie==='string'&&backup.settingsCookie.startsWith('mw-settings=')){
+        document.cookie=backup.settingsCookie+';path=/;SameSite=Lax';
+      }
+      applyImportedGlyphProfile(glyphProfile);
+    }
+    localStorage.setItem('uwrite-handoff-completed','1');
+    localStorage.removeItem('uwrite-handoff-code');
+    localStorage.removeItem('uwrite-handoff-code-created-at');
+    sessionStorage.removeItem('uwrite-handoff-code');
+    sessionStorage.removeItem('uwrite-handoff-code-created-at');
+    showHandoffTransferSuccess(isAccountTransfer);
+    await new Promise(resolve=>setTimeout(resolve,1400));
+    document.getElementById('pwa-handoff-dialog')?.close();
+    window.location.reload();
+  }catch(error){
+    hideHandoffTransferProgress();
+    restoreTransferEntry();
+    if(error?.name==='AbortError'){
+      showToast('Die Übertragung hat zu lange gebraucht. Bitte versuche es erneut.');
+    }
+    throw error;
+  }finally{
+    if(button) button.disabled=false;
+  }
+}
+
+function waitForHandoffProgressMinimum(startedAt,minMs){
+  const remaining=minMs-(Date.now()-startedAt);
+  return remaining>0?new Promise(resolve=>setTimeout(resolve,remaining)):Promise.resolve();
+}
+
+function waitForFirebaseProfileLoad(uid){
+  return new Promise((resolve,reject)=>{
+    const timeoutId=window.setTimeout(()=>{
+      window.removeEventListener('firebaseProfileLoaded',onLoaded);
+      reject(new Error('Die Zeichen konnten nicht rechtzeitig aus dem uWrite-Konto geladen werden. Bitte prüfe die Verbindung und lade die App erneut.'));
+    },20000);
+    const onLoaded=event=>{
+      if(event.detail?.uid!==uid) return;
+      window.clearTimeout(timeoutId);
+      window.removeEventListener('firebaseProfileLoaded',onLoaded);
+      resolve();
+    };
+    window.addEventListener('firebaseProfileLoaded',onLoaded);
+  });
+}
+
+function browserIconPath(browser){
+  const icons={
+    safari:'safari.png',
+    chrome:'chrome.png',
+    firefox:'firefox.png',
+    edge:'edge.png',
+    opera:'opera.png',
+    brave:'brave.png',
+    samsung:'samsung-internet.png',
+    vivaldi:'vivaldi.png',
+    yandex:'yandex.png',
+    tor:'tor.png',
+    browser:'browser.svg'
+  };
+  return `../icons/browser/${icons[browser]||icons.browser}`;
+}
+
+function showHandoffTransferProgress(){
+  const overlay=document.getElementById('handoff-transfer-progress');
+  if(!overlay)return;
+  const icon=document.getElementById('handoff-transfer-browser-icon');
+  if(icon) icon.src=browserIconPath(window.uwriteHandoffSourceBrowser||'browser');
+  overlay.hidden=false;
+  overlay.querySelector('.handoff-transfer-spinner')?.classList.remove('is-success');
+  document.body.classList.add('handoff-transfer-open');
+}
+function updateHandoffTransferBrowserIcon(browser){
+  const iconPath=browserIconPath(browser||'browser');
+  for(const id of ['handoff-transfer-browser-icon','settings-handoff-browser-icon','settings-handoff-browser-source-icon']){
+    const icon=document.getElementById(id);
+    if(icon) icon.src=iconPath;
+  }
+}
+function showHandoffTransferSuccess(accountTransfer=false){
+  const overlay=document.getElementById('handoff-transfer-progress');
+  overlay?.querySelector('.handoff-transfer-spinner')?.classList.add('is-success');
+  const title=document.getElementById('handoff-transfer-progress-title');
+  const description=document.getElementById('handoff-transfer-progress-description');
+  if(title) title.textContent='Übertragung abgeschlossen';
+  if(description) description.textContent=accountTransfer
+    ?'Deine Zeichen wurden direkt aus deinem uWrite-Konto geladen.'
+    :'Browser-Daten und gespeicherte Zeichen wurden in dieser App übernommen.';
+}
+function hideHandoffTransferProgress(){
+  const overlay=document.getElementById('handoff-transfer-progress');
+  if(overlay){
+    overlay.hidden=true;
+    overlay.querySelector('.handoff-transfer-spinner')?.classList.remove('is-success');
+  }
+  document.body.classList.remove('handoff-transfer-open');
+}
+
+window.createGuidedHandoff=async function(){
+  showToast('Übertragungscode wird erstellt…');
+  try{await createGuidedHandoff();}
+  catch(error){
+    console.error('uWrite: Übertragung konnte nicht erstellt werden.',error);
+    showToast(error?.message||'Bitte versuche es zu einem späteren Zeitpunkt erneut.');
+  }
+};
+window.claimGuidedHandoff=async function(inputId='handoff-code-input'){
+  try{await claimGuidedHandoff(inputId);}
+  catch(error){
+    console.error('uWrite: Übertragung konnte nicht geladen werden.',error);
+    showToast(error?.message||'Der Code konnte nicht übernommen werden. Prüfe ihn und versuche es erneut.');
+  }
+};
+
+window.openHandoffClaim=function(){
+  const dialog=document.getElementById('pwa-handoff-claim-dialog');
+  dialog?.showModal();
+  setTimeout(()=>document.getElementById('handoff-code-input')?.focus(),50);
+};
+
+window.copyHandoffCode=async function(inputId='handoff-code-display'){
+  const input=document.getElementById(inputId);
+  const code=input?.value||'';
+  if(!code)return;
+  try{
+    await navigator.clipboard.writeText(code);
+    showToast('Übertragungscode kopiert');
+  }catch{
+    input?.select();
+    showToast('Code markieren und kopieren');
+  }
+};
+
+window.closeHandoffDialog=function(){
+  const dialog=document.getElementById('pwa-handoff-dialog');
+  const code=document.getElementById('handoff-code-display')?.value||'';
+  dialog?.close();
+  if(code){
+    showToast('Übertragungscode gespeichert. Unter Einstellungen → Übertragen findest du ihn erneut.');
+  }
+};
+
+let customConfirmResolve=null;
+let customConfirmIgnoredCloseEvents=0;
+function closeCustomConfirmDialog(dialog){
+  if(!dialog?.open) return;
+  customConfirmIgnoredCloseEvents++;
+  dialog.close();
+}
+function requestCustomConfirm({title,message,confirmLabel='Fortfahren',danger=false,messageElement=null}={}){
+  const dialog=document.getElementById('app-confirm-dialog');
+  if(!dialog) return Promise.resolve(false);
+  if(customConfirmResolve) finishCustomConfirm(false);
+  else closeCustomConfirmDialog(dialog);
+  document.getElementById('app-confirm-title').textContent=title||'Bist du sicher?';
+  const messageNode=document.getElementById('app-confirm-message');
+  if(messageElement){
+    messageNode.replaceChildren(...messageElement.childNodes);
+  }else{
+    messageNode.textContent=message||'Möchtest du fortfahren?';
+  }
+  const accept=document.getElementById('app-confirm-accept');
+  accept.textContent=confirmLabel;
+  accept.classList.toggle('danger',danger);
+  let rejectConfirm;
+  const result=new Promise((resolve,reject)=>{
+    customConfirmResolve=resolve;
+    rejectConfirm=reject;
+  });
+  try{
+    dialog.showModal();
+  }catch(error){
+    customConfirmResolve=null;
+    console.error('uWrite: Bestätigungsdialog konnte nicht geöffnet werden.',error);
+    rejectConfirm(error);
+    return result;
+  }
+  requestAnimationFrame(()=>accept.focus({preventScroll:true}));
+  return result;
+}
+
+function browserName(browser){
+  return {
+    safari:'Safari',
+    chrome:'Chrome',
+    firefox:'Firefox',
+    edge:'Microsoft Edge',
+    opera:'Opera',
+    brave:'Brave',
+    samsung:'Samsung Internet',
+    vivaldi:'Vivaldi',
+    yandex:'Yandex Browser',
+    duckduckgo:'DuckDuckGo',
+    ecosia:'Ecosia',
+    arc:'Arc',
+    tor:'Tor Browser',
+    browser:'Browser'
+  }[browser]||'Browser';
+}
+
+function showHandoffImportConfirm(sourceBrowser,{accountTransfer=false}={}){
+  const dialog=document.getElementById('app-confirm-dialog');
+  const message=document.getElementById('app-confirm-message');
+  if(!dialog||!message) return requestCustomConfirm({
+    title:'Daten übernehmen?',
+    message:accountTransfer
+      ?'Dieser Code gewährt einmaligen Zugriff auf das uWrite-Konto. Die App wird bei diesem Konto angemeldet und lädt die Zeichen direkt daraus.'
+      :'Die übertragenen uWrite-Daten werden in dieser App importiert. Bestehende lokale Daten werden überschrieben.',
+    confirmLabel:'Daten übernehmen'
+  });
+  message.replaceChildren();
+  const source=document.createElement('div');
+  source.className='handoff-confirm-source';
+  const icon=document.createElement('img');
+  icon.src=browserIconPath(sourceBrowser);
+  icon.alt='';
+  icon.width=28;
+  icon.height=28;
+  const text=document.createElement('span');
+  text.textContent=`Quelle: ${browserName(sourceBrowser)}`;
+  source.append(icon,text);
+  message.append(source,document.createTextNode(accountTransfer
+    ?'Dieser Code gewährt einmaligen Zugriff auf das uWrite-Konto. Die App wird bei diesem Konto angemeldet und lädt die Zeichen direkt daraus.'
+    :'Die übertragenen uWrite-Daten werden in dieser App importiert. Bestehende lokale Daten werden überschrieben.'));
+  return requestCustomConfirm({
+    title:'Daten übernehmen?',
+    confirmLabel:'Daten übernehmen',
+    messageElement:message.cloneNode(true)
+  });
+}
+function finishCustomConfirm(accepted){
+  const dialog=document.getElementById('app-confirm-dialog');
+  const resolve=customConfirmResolve;
+  customConfirmResolve=null;
+  closeCustomConfirmDialog(dialog);
+  resolve?.(accepted);
+}
+document.getElementById('app-confirm-dialog')?.addEventListener('close',()=>{
+  if(customConfirmIgnoredCloseEvents){
+    customConfirmIgnoredCloseEvents--;
+    return;
+  }
+  if(!customConfirmResolve) return;
+  const resolve=customConfirmResolve;
+  customConfirmResolve=null;
+  resolve(false);
+});
+document.getElementById('app-confirm-cancel')?.addEventListener('click',()=>finishCustomConfirm(false));
+document.getElementById('app-confirm-accept')?.addEventListener('click',()=>finishCustomConfirm(true));
+document.getElementById('app-confirm-dialog')?.addEventListener('cancel',event=>{
+  event.preventDefault();
+  finishCustomConfirm(false);
+});
+
+async function resetAppData(){
+  try{
+    if(window.fbAuth?.signOut) await window.fbAuth.signOut();
+  }catch(error){
+    console.warn('uWrite: Anmeldung konnte beim Zurücksetzen nicht beendet werden.',error);
+  }
+  localStorage.clear();
+  sessionStorage.clear();
+  document.cookie.split(';').forEach(cookie=>{
+    const name=cookie.split('=')[0]?.trim();
+    if(name) document.cookie=`${name}=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/`;
+  });
+  if('indexedDB' in window){
+    if(typeof indexedDB.databases==='function'){
+      try{
+        const databases=await indexedDB.databases();
+        await Promise.all(databases.map(database=>database.name?new Promise(resolve=>{
+          const request=indexedDB.deleteDatabase(database.name);
+          request.onsuccess=request.onerror=request.onblocked=()=>resolve();
+        }):Promise.resolve()));
+      }catch(error){
+        console.warn('uWrite: IndexedDB konnte beim Zurücksetzen nicht vollständig gelöscht werden.',error);
+      }
+    }
+  }
+  if('caches' in window){
+    const cacheKeys=await caches.keys();
+    await Promise.all(cacheKeys.map(cacheKey=>caches.delete(cacheKey)));
+  }
+  if('serviceWorker' in navigator){
+    const registrations=await navigator.serviceWorker.getRegistrations();
+    await Promise.all(registrations.map(registration=>registration.unregister()));
+  }
+  window.location.replace(window.location.pathname+window.location.search);
+}
+
+window.openAppResetConfirm=function(){
+  window.showSlideConfirm({
+    title:'App zurücksetzen?',
+    message:'Alle lokalen Daten, Einstellungen und Zeichen werden dauerhaft gelöscht. Bereits mit deinem uWrite-Konto synchronisierte Daten bleiben erhalten.',
+    label:'Zum Zurücksetzen nach rechts schieben',
+    confirmLabel:'Jetzt zurücksetzen',
+    icon:'rotate-ccw',
+    onConfirm:resetAppData
+  });
+};
+
+let slideConfirmCallback=null;
+let slideConfirmResolve=null;
+let slideConfirmLabel='Zum Zurücksetzen nach rechts schieben';
+let slideConfirmDoneLabel='Jetzt zurücksetzen';
+window.showSlideConfirm=function({title,message,label,confirmLabel,icon='rotate-ccw',onConfirm}={}){
+  const dialog=document.getElementById('app-reset-confirm-dialog');
+  const knob=document.getElementById('app-reset-slider-knob');
+  if(!dialog||!knob)return Promise.resolve(false);
+  document.getElementById('app-reset-confirm-title').textContent=title||'Sicher?';
+  dialog.querySelector('.login-desc').textContent=message||'Diese Aktion kann nicht rückgängig gemacht werden.';
+  slideConfirmLabel=label||'Zum Bestätigen nach rechts schieben';
+  slideConfirmDoneLabel=confirmLabel||'Jetzt bestätigen';
+  const sliderLabel=document.getElementById('app-reset-slider-label');
+  sliderLabel.textContent=slideConfirmLabel;
+  knob.setAttribute('aria-label',slideConfirmLabel);
+  const iconContainer=dialog.querySelector('.glass-dialog-icon');
+  if(iconContainer){
+    const iconElement=document.createElement('i');
+    iconElement.setAttribute('data-lucide',icon);
+    iconElement.setAttribute('aria-hidden','true');
+    iconContainer.replaceChildren(iconElement);
+    window.lucide?.createIcons();
+  }
+  slideConfirmCallback=typeof onConfirm==='function'?onConfirm:null;
+  slideConfirmResolve=null;
+  document.getElementById('app-reset-slider')?.classList.remove('dragging','confirmed');
+  updateAppResetSlider(0);
+  dialog.showModal();
+  knob.focus();
+  return new Promise(resolve=>{slideConfirmResolve=resolve;});
+};
+
+window.closeAppResetConfirm=function(){
+  document.getElementById('app-reset-confirm-dialog')?.close();
+  slideConfirmResolve?.(false);
+  slideConfirmResolve=null;
+  slideConfirmCallback=null;
+};
+document.getElementById('app-reset-confirm-dialog')?.addEventListener('cancel',event=>{
+  event.preventDefault();
+  closeAppResetConfirm();
+});
+
+const appResetSliderContainer=document.getElementById('app-reset-slider');
+const appResetSliderKnob=document.getElementById('app-reset-slider-knob');
+let appResetDrag=false;
+function updateAppResetSlider(value){
+  if(!appResetSliderContainer)return;
+  const progress=Math.max(0,Math.min(100,value));
+  appResetSliderContainer.style.setProperty('--slider-progress',`${progress}%`);
+  const knobOffset=(appResetSliderContainer.clientWidth-56)*(progress/100);
+  appResetSliderContainer.style.setProperty('--slider-knob-x',`${knobOffset}px`);
+  appResetSliderKnob?.style.setProperty('left',`${5+knobOffset}px`);
+  appResetSliderContainer.style.setProperty('--slider-label-progress',`${Math.max(0,Math.min(1,progress/100))}`);
+  const label=document.getElementById('app-reset-slider-label');
+  if(label) label.textContent=progress>=85?slideConfirmDoneLabel:slideConfirmLabel;
+}
+
+appResetSliderKnob?.addEventListener('pointerdown',event=>{
+  appResetDrag=true;
+  appResetSliderContainer?.classList.add('dragging');
+  const rect=appResetSliderContainer?.getBoundingClientRect();
+  const knobRect=appResetSliderKnob.getBoundingClientRect();
+  appResetSliderKnob.style.setProperty('--drag-offset',`${event.clientX-knobRect.left}px`);
+  appResetSliderKnob.style.setProperty('transform','translateX(0)');
+  appResetSliderKnob.style.setProperty('left',`${knobRect.left-(rect?.left||0)}px`);
+  appResetSliderKnob.setPointerCapture(event.pointerId);
+});
+appResetSliderKnob?.addEventListener('pointermove',event=>{
+  if(!appResetDrag||!appResetSliderContainer)return;
+  const rect=appResetSliderContainer.getBoundingClientRect();
+  const knobOffset=Number.parseFloat(appResetSliderKnob.style.getPropertyValue('--drag-offset'))||23;
+  const value=Math.max(0,Math.min(100,(event.clientX-rect.left-5-knobOffset)/(rect.width-56)*100));
+  updateAppResetSlider(value);
+});
+function finishAppResetSlider(event){
+  if(!appResetDrag)return;
+  appResetDrag=false;
+  const rect=appResetSliderContainer?.getBoundingClientRect();
+  const knobOffset=Number.parseFloat(appResetSliderKnob.style.getPropertyValue('--drag-offset'))||23;
+  const value=rect?Math.max(0,Math.min(100,(event.clientX-rect.left-5-knobOffset)/(rect.width-56)*100)):0;
+  if(value>=95){
+    updateAppResetSlider(100);
+    appResetSliderContainer?.classList.add('confirmed');
+    const callback=slideConfirmCallback;
+    const resolve=slideConfirmResolve;
+    slideConfirmResolve=null;
+    slideConfirmCallback=null;
+    document.getElementById('app-reset-confirm-dialog')?.close();
+    resolve?.(true);
+    callback?.();
+    return;
+  }
+  appResetSliderContainer?.classList.remove('dragging');
+  updateAppResetSlider(0);
+}
+appResetSliderKnob?.addEventListener('pointerup',finishAppResetSlider);
+appResetSliderKnob?.addEventListener('pointercancel',finishAppResetSlider);
+
+function configureHandoffContext(){
+  const standalone=isPwaStandalone();
+  const supportsPwa=isPwaInstallSupported();
+  document.querySelectorAll('[data-handoff-safari-only]').forEach(element=>{
+    element.hidden=standalone||!supportsPwa;
+  });
+  document.querySelectorAll('[data-handoff-pwa-only]').forEach(element=>{
+    element.hidden=!standalone||!supportsPwa;
+  });
+  const claimButton=document.querySelector('[data-handoff-pwa-only][onclick="openHandoffClaim()"]');
+  if(claimButton) claimButton.hidden=!standalone||!supportsPwa;
+  const transferForm=document.querySelector('.transfer-safari-form');
+  if(transferForm) transferForm.hidden=!standalone||!supportsPwa;
+  return standalone;
+}
+
+function isPwaStandalone(){
+  return navigator.standalone===true||
+    window.matchMedia('(display-mode: standalone)').matches||
+    window.matchMedia('(display-mode: fullscreen)').matches;
+}
+
+function isPwaInstallSupported(){
+  const ua=navigator.userAgent||'';
+  const isIOS=/iPad|iPhone|iPod/i.test(ua)||(/Mac/i.test(ua)&&navigator.maxTouchPoints>1);
+  return isIOS||('onbeforeinstallprompt' in window)||!!window._mwDeferredPrompt;
+}
+
+function configureHeaderInstallButton(){
+  const standalone=isPwaStandalone();
+  const supported=isPwaInstallSupported();
+  const button=document.getElementById('header-install-btn');
+  const compact=window.matchMedia('(max-width:760px)').matches;
+  const installed=standalone||localStorage.getItem('mw-app-installed')==='1';
+  if(button) button.hidden=installed||!supported||compact;
+  const mobileButton=document.getElementById('mobile-install-btn');
+  if(mobileButton) mobileButton.hidden=installed||!supported;
+  const settingsInstallLink=document.getElementById('settings-pwa-link');
+  if(settingsInstallLink) settingsInstallLink.hidden=installed||!supported;
+  const handoffCreateRow=document.getElementById('pwa-handoff-create-row');
+  if(handoffCreateRow){
+    let signedIn=false;
+    try{signedIn=Boolean(window.fbAuth?.currentUser||firebase?.auth?.().currentUser);}catch{}
+    const glyphKeys=String(localStorage.getItem('mw-glyph-dirty-keys')||'');
+    const customChars=String(localStorage.getItem('mw-custom-chars')||'');
+    const hasGlyphs=/[^\[\]\s,"']/.test(glyphKeys)||!['','[]'].includes(customChars.trim());
+    handoffCreateRow.hidden=standalone||!(signedIn||hasGlyphs);
+  }
+}
+
+window.addEventListener('resize',()=>{
+  configureHeaderInstallButton();
+});
+window.addEventListener('firebaseAuthStateResolved',configureHeaderInstallButton);
+window.addEventListener('uwrite-local-glyph-change',configureHeaderInstallButton);
+window.addEventListener('storage',event=>{
+  if(event.key==='mw-app-installed') configureHeaderInstallButton();
+});
 
 const modalTransitionDelay=window.matchMedia('(prefers-reduced-motion: reduce)').matches?1:380;
 
@@ -245,11 +1128,13 @@ window.addEventListener('beforeinstallprompt', function(e){
   e.preventDefault();
   window._mwDeferredPrompt = e;
   localStorage.removeItem('mw-app-installed');
+  configureHeaderInstallButton();
 });
 window.addEventListener('appinstalled', function(){
   window._mwDeferredPrompt = null;
   localStorage.setItem('mw-install-shown','1');
   localStorage.setItem('mw-app-installed','1');
+  configureHeaderInstallButton();
 });
 
 'use strict';
@@ -462,6 +1347,23 @@ function _restoreGuidedTourFocus(){
 function showTutorial(){
   const content=document.getElementById('tut-content');
   const logoSrc=document.querySelector('#app-header .logo-mark')?.src||'./icons/logo-mark.png';
+  const standalone=navigator.standalone===true||
+    window.matchMedia('(display-mode: standalone)').matches||
+    window.matchMedia('(display-mode: fullscreen)').matches;
+  const handoffCard=standalone?`
+        <div class="welcome-handoff-card">
+          <div class="welcome-handoff-icon" aria-hidden="true"><i data-lucide="key-round"></i></div>
+          <div class="welcome-handoff-copy">
+            <strong>Browser-Daten übernehmen</strong>
+            <p>Code aus einem Browser eingeben und lokale Daten einmalig übertragen.</p>
+          </div>
+          <div class="welcome-handoff-form">
+            <input id="welcome-handoff-code-input" class="handoff-code" maxlength="9" autocomplete="one-time-code" inputmode="text" aria-label="Übertragungscode">
+            <button class="welcome-transfer-btn" type="button" onclick="claimGuidedHandoff('welcome-handoff-code-input')">
+              <i data-lucide="arrow-down-to-line" aria-hidden="true"></i>Daten übertragen
+            </button>
+          </div>
+        </div>`:'';
   if(content){
     content.innerHTML=`
       <section class="welcome-promo" style="--welcome-logo:url('${logoSrc}')">
@@ -493,6 +1395,7 @@ function showTutorial(){
           <p>Synchronisiere deine Handschrift und Einstellungen auf allen deinen Geräten.</p>
         </div>
         <button class="welcome-account-btn" onclick="welcomeSignIn()"><i data-lucide="cloud-sync" aria-hidden="true"></i>Konto verbinden</button>
+        ${handoffCard}
         <div class="welcome-tour-option">
           <div class="welcome-tour-icon" aria-hidden="true"><i data-lucide="compass"></i></div>
           <div class="welcome-tour-copy">
@@ -821,6 +1724,11 @@ function welcomeMagicWriteTransfer(){
 // ═══════════════════════════════════════════════════════════
 (async()=>{
   await loadAppVendors();
+  configureHandoffContext();
+  window.uwriteHandoffSourceBrowser=await detectSourceBrowser();
+  updateHandoffTransferBrowserIcon(window.uwriteHandoffSourceBrowser);
+  configureHeaderInstallButton();
+  restoreGuidedHandoffCode();
   document.addEventListener('click',e=>{
     const mobileActions=document.getElementById('mobile-actions');
     if(mobileActions?.open&&!mobileActions.contains(e.target)) mobileActions.open=false;
@@ -909,8 +1817,12 @@ function welcomeMagicWriteTransfer(){
     }
   });
 
-  // Load saved profile silently on startup
-  try{await loadProfile();}catch(e){}
+  // Load saved characters before opening the welcome dialog.
+  try{await loadProfile();}
+  catch(error){
+    console.error('uWrite: Lokale Zeichen konnten nicht geladen werden.',error);
+    showToast('Lokale Zeichen konnten nicht geladen werden. Bitte lade uWrite erneut.');
+  }
 
   // Show one welcome dialog on first launch; setup prompts remain optional.
   const _tutDone = localStorage.getItem('mw-tutorial-done');
@@ -934,21 +1846,17 @@ function welcomeMagicWriteTransfer(){
 
 // ── PWA INSTALL MODAL ─────────────────────────────────────────────────────────
 (function(){
+  var userAgent=navigator.userAgent||'';
+  var isIPad=/iPad/i.test(userAgent)||(/Mac/i.test(userAgent)&&navigator.maxTouchPoints>1);
+  var isIOSPhone=/iPhone|iPod/i.test(userAgent);
+  var isIOS=isIOSPhone||isIPad;
+  var isAndroid=/Android/i.test(userAgent);
+
   // Never show when already running as installed PWA
-  var isStandalone =
-    (navigator.standalone === true) ||
-    window.matchMedia('(display-mode: standalone)').matches ||
-    window.matchMedia('(display-mode: fullscreen)').matches;
+  var isStandalone=isPwaStandalone();
   if(isStandalone) return;
 
-  // iOS detection: iPhone / iPod / iPad (including iPadOS 13+ that reports Macintosh)
-  var ua = navigator.userAgent;
-  var isIOSPhone = /iP(hone|od)/i.test(ua);
-  var isIPad = /iPad/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
-  var isIOS = isIOSPhone || isIPad;
-  var isAndroid = /Android/i.test(ua);
-  var supportsPwaInstall = isIOS || (isAndroid &&
-    ('onbeforeinstallprompt' in window || !!window._mwDeferredPrompt));
+  var supportsPwaInstall=isPwaInstallSupported();
   var settingsPwaLink=document.getElementById('settings-pwa-link');
   if(settingsPwaLink) settingsPwaLink.hidden=!supportsPwaInstall || localStorage.getItem('mw-app-installed')==='1';
   if(!supportsPwaInstall) return;
@@ -979,6 +1887,7 @@ function welcomeMagicWriteTransfer(){
     var promptPanel = document.getElementById('pwa-prompt-panel');
     if(!modal) return;
     window._installPromptPending = false;
+    configureHeaderInstallButton();
     modal.classList.toggle('ios-install-tip', isIOS);
     modal.classList.toggle('ios-install-phone', isIOSPhone);
     modal.classList.toggle('ios-install-ipad', isIPad);
